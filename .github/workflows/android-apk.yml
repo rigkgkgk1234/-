@@ -17,7 +17,6 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: android-actions/setup-android@v3
 
       - name: 웹 파일 준비
         run: |
@@ -41,6 +40,7 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           ./gradlew assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk ../dot-house-debug.apk
 
