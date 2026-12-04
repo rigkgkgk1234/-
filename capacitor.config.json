@@ -1,0 +1,6 @@
+{
+  "appId": "com.dothouse.game",
+  "appName": "도트 하우스",
+  "webDir": "www",
+  "android": { "backgroundColor": "#0a0f2c" }
+}

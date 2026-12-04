@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#2a1c1c" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="description" content="도트 그래픽으로 집을 짓고 꾸미는 게임" />
+  <title>도트 하우스</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="preload" href="fonts/Galmuri11.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="cv"></canvas>
+
+    <div id="top">
+      <div class="pill" id="pCoins"><img data-icon="coin" alt="" /><span id="coins">0</span></div>
+      <div class="pill" id="pLevel">
+        <img data-icon="home" alt="" />
+        <div class="lvwrap"><span id="lv">Lv.1</span><div class="bar"><i id="lvbar"></i></div></div>
+      </div>
+      <button class="pill" id="pClock" aria-label="시간 속도"><span id="clock">07:30</span><span id="wx">☀</span><span id="spd"></span></button>
+      <div class="pill" id="pRes"><img data-icon="person" alt="" /><span id="resN">0</span></div>
+      <button class="btn sq" id="btnMenu" aria-label="메뉴"><img data-icon="menu" alt="" /></button>
+    </div>
+
+    <div id="quests" class="panel">
+      <button id="qHead"><img data-icon="scroll" alt="" /><span>할 일</span><b id="qCount"></b><i id="qArrow">▾</i></button>
+      <ul id="qList"></ul>
+    </div>
+
+    <div id="side">
+      <button class="btn sq" id="btnRooms" aria-label="방 보기"><img data-icon="rooms" alt="" /><small>방</small></button>
+      <button class="btn sq" id="btnUndo" aria-label="되돌리기"><img data-icon="undo" alt="" /><small>취소</small></button>
+      <button class="btn sq" id="btnRedo" aria-label="다시"><img data-icon="redo" alt="" /><small>다시</small></button>
+      <button class="btn sq" id="btnShot" aria-label="사진"><img data-icon="camera" alt="" /><small>사진</small></button>
+    </div>
+
+    <div id="toasts"></div>
+    <div id="info" class="panel hidden"></div>
+
+    <div id="bottom" class="panel">
+      <div id="hint"></div>
+      <div id="tabs">
+        <button class="tool" id="tHand" aria-label="이동"><img data-icon="hand" alt="" /><span>이동</span></button>
+        <button class="tool" id="tErase" aria-label="지우개"><img data-icon="eraser" alt="" /><span>지우개</span></button>
+        <div class="sep"></div>
+        <div id="cats"></div>
+      </div>
+      <div id="palette"></div>
+    </div>
+
+    <div id="modal" class="hidden"><div class="panel box" id="modalBox"></div></div>
+    <div id="loading">도트 하우스 불러오는 중…</div>
+  </div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

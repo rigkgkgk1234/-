@@ -1,0 +1,14 @@
+{
+  "name": "dot-house",
+  "version": "1.0.0",
+  "private": true,
+  "description": "도트 하우스 - 도트 그래픽 집짓기 게임",
+  "scripts": {
+    "web": "rm -rf www && mkdir www && cp -r index.html manifest.webmanifest sw.js css js fonts icons www/"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/cli": "^7.0.0",
+    "@capacitor/core": "^7.0.0"
+  }
+}
