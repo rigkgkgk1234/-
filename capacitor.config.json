@@ -1,0 +1,6 @@
+{
+  "appId": "com.runesurvivor.game",
+  "appName": "룬 서바이버",
+  "webDir": "www",
+  "android": { "backgroundColor": "#120d1c" }
+}

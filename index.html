@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#120d1c" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="description" content="3D 로그라이크 서바이벌 — 레벨업마다 카드 3장 중 하나를 골라 강해지세요" />
+  <title>룬 서바이버: 심연의 카드</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <canvas id="cv"></canvas>
+  <div id="touch"></div>
+  <div id="vignette"></div>
+  <div id="dmgLayer"></div>
+
+  <div id="joy"><div id="knob"></div></div>
+
+  <div id="hud" class="hidden">
+    <div id="xpbar"><i></i><span id="lv">Lv.1</span></div>
+    <div id="topRow">
+      <div class="stat" id="sKills"><span class="ic" data-ic="skull"></span><b id="kills">0</b></div>
+      <div id="timer">00:00</div>
+      <div class="stat" id="sGold"><span class="ic" data-ic="gold"></span><b id="gold">0</b></div>
+      <button id="btnPause" class="iconbtn" aria-label="일시정지"><span class="ic" data-ic="pause"></span></button>
+    </div>
+    <div id="hpwrap"><div id="hpbar"><i></i><em></em></div><span id="hptext">100</span></div>
+    <div id="slots"></div>
+    <div id="bossBar" class="hidden"><div class="bn" id="bossName"></div><div class="bb"><i></i></div></div>
+    <button id="btnDash" aria-label="대시"><span class="ic" data-ic="dash"></span><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" /></svg></button>
+  </div>
+
+  <div id="banner"></div>
+  <div id="tutorial" class="hidden"></div>
+
+  <div id="cards" class="hidden">
+    <div id="cardTitle"></div>
+    <div id="cardRow"></div>
+    <div id="cardFoot"><button id="btnReroll" class="btn small">다시 뽑기 <b id="rerollN"></b></button></div>
+  </div>
+
+  <div id="screen"></div>
+  <div id="loading"><div class="lt">룬 서바이버</div><div class="ls">불러오는 중…</div></div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
