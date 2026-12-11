@@ -27,6 +27,8 @@ export class BattleView {
     this.active = false;
     this.cmd = null;
     this.icons = new Map();
+    // 불러오기 · 타이틀로 가기로 전투를 끊으면 올라감 (예전 전투는 더 진행하지 않음)
+    this.token = 0;
     $('#bauto').addEventListener('click', () => {
       this.g.autoBattle = !this.g.autoBattle;
       sfx('click');
@@ -57,17 +59,21 @@ export class BattleView {
     };
     const exploring = G.explore.active;
     G.explore.active = false;
+    const tok = this.token;
     let res;
     for (;;) {
       res = await this.fight(id, def);
+      if (tok !== this.token) return 'cancelled';
       if (res === 'win' || (res === 'lose' && def.losable)) break;
       const c = await this.gameOver();
+      if (tok !== this.token) return 'cancelled';
       if (c === 'retry') continue;
       res = 'gameover';
       break;
     }
     if (res !== 'gameover') {
       await G.ui.fade(true, 400);
+      if (tok !== this.token) return 'cancelled';
       st.setScene(saved.scene, saved.camX);
       Object.assign(st, { camFollow: saved.camFollow, filter: saved.filter, darkAdd: saved.darkAdd, darkOverride: saved.darkOverride, weather: saved.weather });
       st.hidden = saved.hidden;
@@ -75,6 +81,7 @@ export class BattleView {
       st.actors = new Map(saved.actors);
       G.explore.active = exploring;
       if (exploring) G.ui.hud(true);
+      G.syncCounter();
       if (prevMusic && def.music !== prevMusic) playMusic(prevMusic);
       G.ui.fade(false, 400);
     }
@@ -98,13 +105,17 @@ export class BattleView {
         h('button', { class: 'btn', text: '타이틀로', onclick: () => (M.done(), res('title')) })
       );
       const M = G.ui.openModal('쓰러졌다', body, { noClose: true });
-    });
+      this.pendingOver = (v) => (M.done(), res(v));
+    }).finally(() => (this.pendingOver = null));
   }
 
   // ───── 전투 한 판 ─────
   async fight(id, def) {
     const G = this.g, S = G.state, st = G.stage, ui = G.ui;
+    const tok = this.token;
+    const gone = () => tok !== this.token;
     await ui.fade(true, 350);
+    if (gone()) return 'cancelled';
     ui.hideDialog();
     ui.hud(false);
     const party = (def.party || S.party).filter((p) => HEROES[p]);
@@ -137,6 +148,7 @@ export class BattleView {
     this.renderAll(null);
     playMusic(def.music || 'battle');
     await ui.fade(false, 350);
+    if (gone()) return 'cancelled';
     sfx('whoosh');
     // 처음 보는 전투 안내
     if (def.tutorial && !G.meta.seenTutorial[def.tutorial]) {
@@ -144,24 +156,39 @@ export class BattleView {
       G.meta.save();
       const [t, txt] = TUT[def.tutorial];
       await ui.note(t, txt);
+      if (gone()) return 'cancelled';
     }
     await this.play(B.pendingSay.splice(0));
     let guard = 0;
     while (!B.outcome && guard++ < 2000) {
+      // 메뉴가 열려 있는 동안에는 전투를 멈춤
+      while (ui.modalOpen() && !gone()) await sleep(100);
+      if (gone()) return 'cancelled';
       const { u, ev, skip } = B.nextTurn();
       await this.play(ev);
+      if (gone()) return 'cancelled';
       if (!u || skip || B.outcome) continue;
       this.renderAll(u);
       let evs;
       if (u.side === 'p') {
         const auto = G.autoBattle || u.channel;
-        const cmd = auto ? (await sleep(u.channel ? 350 : 200), B.auto(u)) : await this.command(u);
+        let cmd;
+        if (auto) {
+          await sleep(u.channel ? 350 : 200);
+          while (ui.modalOpen() && !gone()) await sleep(100);
+          if (gone()) return 'cancelled';
+          cmd = B.auto(u);
+        } else cmd = await this.command(u);
+        if (gone() || !cmd) return 'cancelled';
         evs = B.heroAct(u, cmd);
       } else {
         await sleep(260);
+        while (ui.modalOpen() && !gone()) await sleep(100);
+        if (gone()) return 'cancelled';
         evs = B.enemyAct(u);
       }
       await this.play(evs, u);
+      if (gone()) return 'cancelled';
     }
     // 결과
     this.renderAll(null);
@@ -180,8 +207,19 @@ export class BattleView {
       this.msg(def.losable ? '…' : '쓰러졌다');
     }
     await sleep(out === 'win' ? 1300 : 1100);
+    if (gone()) return 'cancelled';
     this.cleanup();
     return out;
+  }
+
+  // 불러오기 · 타이틀로: 진행 중인 전투를 버림 (결과 · 쓴 물건은 반영하지 않음)
+  cancel() {
+    this.token++;
+    if (this.cmd) this.cmd.resolve(null);
+    if (this.pendingOver) this.pendingOver('title');
+    for (const tw of this.tweens) tw.res();
+    this.tweens = [];
+    this.cleanup();
   }
 
   cleanup() {
@@ -616,9 +654,10 @@ export class BattleView {
   }
 
   async say(lines) {
-    const ui = this.g.ui;
+    const ui = this.g.ui, tok = this.token;
     this.el.classList.add('talk');
     for (const [i, [spk, text]] of lines.entries()) {
+      if (tok !== this.token) return;
       const m = spk.match(/^([^@/]+)(?:@([a-z_0-9]+))?(?:\/(.+))?$/);
       // 이 전투에 없는 동료의 대사는 건너뜀
       const pid = SPEAKERS[m[1]];
@@ -646,9 +685,10 @@ export class BattleView {
 
   async play(evs, actor = null) {
     if (!evs || !evs.length) return;
-    const st = this.g.stage, B = this.B;
+    const st = this.g.stage, B = this.B, tok = this.token;
     let moved = null;
     for (let i = 0; i < evs.length; i++) {
+      if (tok !== this.token) return;
       const e = evs[i];
       switch (e.t) {
         case 'say':

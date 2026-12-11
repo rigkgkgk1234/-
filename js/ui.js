@@ -202,7 +202,36 @@ export class UI {
     this.dtext.innerHTML = out;
   }
 
+  // 불러오기 · 타이틀로 갈 때: 기다리던 대사 · 선택 · 쪽지 · 제목 카드를 모두 끝냄
+  abortPending() {
+    this.typing = null;
+    this.dnext.classList.remove('on');
+    this.hideDialog();
+    if (this.wait) {
+      const w = this.wait;
+      this.wait = null;
+      w.res();
+    }
+    if (this.choice) {
+      const C = this.choice;
+      this.choice = null;
+      $('#choices').classList.add('hidden');
+      C.res(null);
+    }
+    if (this.noteRes) {
+      const r = this.noteRes;
+      this.noteRes = null;
+      this.closeNote = null;
+      $('#note').classList.add('hidden');
+      r();
+    }
+    $('#card').classList.add('hidden');
+    this.cardTok = (this.cardTok || 0) + 1;
+  }
+
   update(dt) {
+    // 메뉴 · 쪽지가 열려 있는 동안에는 자동 진행과 선택 시간 제한을 멈춤
+    const paused = this.modalOpen();
     const T = this.typing;
     if (T) {
       if (T.pauseT > 0) T.pauseT -= dt;
@@ -223,14 +252,14 @@ export class UI {
         if (T.n >= T.plain.length) this.finishTyping();
         else this.renderTyping();
       }
-    } else if (this.wait) {
+    } else if (this.wait && !paused) {
       this.wait.t += dt;
       const S = this.g.meta.settings;
       if (this.wait.canSkip && this.skip && this.wait.t > 0.04) this.advance();
       else if (this.auto && this.wait.t > S.autoDelay + (this.backlog.at(-1)?.text.length || 0) * 0.035) this.advance();
       else if (this.g.input.ctrl && this.wait.t > 0.05) this.advance();
     }
-    if (this.choice && this.choice.timed) {
+    if (this.choice && this.choice.timed && !paused) {
       const C = this.choice;
       C.left -= dt;
       $('#ctimer i').style.width = clamp((C.left / C.timed) * 100, 0, 100) + '%';
@@ -348,9 +377,11 @@ export class UI {
       el.style.animation = '';
     }
     sfx('card');
+    const tok = (this.cardTok = (this.cardTok || 0) + 1);
     return new Promise((res) =>
       setTimeout(() => {
-        c.classList.add('hidden');
+        // 그사이 다른 카드가 떴다면 그 카드는 건드리지 않음
+        if (tok === this.cardTok) c.classList.add('hidden');
         res();
       }, dur * 1000)
     );
@@ -363,10 +394,12 @@ export class UI {
     sfx('page');
     return new Promise((res) => {
       const opened = performance.now();
+      this.noteRes = res;
       this.closeNote = () => {
         if (performance.now() - opened < 400) return;
         n.classList.add('hidden');
         this.closeNote = null;
+        this.noteRes = null;
         sfx('page');
         res();
       };

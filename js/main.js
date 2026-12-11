@@ -10,9 +10,10 @@ import { Input } from './input.js';
 import { BattleView } from './battle.js';
 import { SKILLS } from './data/battle.js';
 import { SCENES } from './data/scenes.js';
+import { SPEAKERS } from './data/looks.js';
 import { STORY_FILES } from './story/index.js';
 import { ENDINGS } from './data/endings.js';
-import { initAudio, suspendAudio, setVolumes, playMusic, playAmb, sfx } from './audio.js';
+import { initAudio, suspendAudio, setVolumes, playMusic, playAmb, sfx, currentMusic } from './audio.js';
 import { GROUND, W } from './bg.js';
 import { warm } from './art.js';
 
@@ -44,7 +45,9 @@ class Game {
     this.followersOn = true;
     this.black = false;
     this.onTitle = true;
-    this.lastCheckpoint = null;
+    // 이어 할 지점: 마지막 기록 지점(대본 위치) 또는 탐색 중 대화를 시작하기 직전
+    this.resume = null;
+    this.runTok = 0;
     this.stage.overlays.push((g, t) => this.explore.drawMarks(g, t));
     this.applySettings();
     this.bindSystem();
@@ -60,7 +63,7 @@ class Game {
     return S;
   }
   busy() {
-    return this.scriptRunning || this.ui.modalOpen() || this.battleView.active || this.onTitle || !!this.ui.choice;
+    return this.scriptRunning || this.loading || this.ui.modalOpen() || this.battleView.active || this.onTitle || this.onEnding || !!this.ui.choice;
   }
   skillName(id) {
     return SKILLS[id] ? SKILLS[id].name : id;
@@ -80,14 +83,10 @@ class Game {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         suspendAudio(true);
-        this.meta.flushRead();
-        this.meta.save();
+        this.saveOnLeave();
       } else suspendAudio(false);
     });
-    window.addEventListener('pagehide', () => {
-      this.meta.flushRead();
-      this.meta.save();
-    });
+    window.addEventListener('pagehide', () => this.saveOnLeave());
     setInterval(() => this.meta.flushRead(), 8000);
     // 안드로이드 뒤로 가기
     const cap = window.Capacitor;
@@ -103,6 +102,12 @@ class Game {
     }
     if (!cap && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
     if (!('ontouchstart' in window) && !navigator.maxTouchPoints) document.body.classList.add('nomobile');
+  }
+  // 앱을 내리거나 닫을 때: 탐색 중이면 지금 자리를 자동 저장
+  saveOnLeave() {
+    this.meta.flushRead();
+    if (!this.onTitle && !this.loading && this.explore.active && !this.scriptRunning) this.autosave();
+    else this.meta.save();
   }
   back() {
     if (this.ui.closeModal()) return;
@@ -151,27 +156,48 @@ class Game {
   async runScript(label, pos = null) {
     if (this.scriptRunning) return;
     this.scriptRunning = true;
+    const tok = ++this.runTok;
     $('#walkpad').classList.add('hidden');
     let reason;
     try {
       reason = await this.vm.run(label, pos);
     } catch (err) {
+      if (tok !== this.runTok) return;
       console.error(err);
       reason = 'error';
       this.ui.toast({ type: 'text', text: '대본 오류: ' + err.message });
     }
+    // 불러오기 · 타이틀로 가기로 끊긴 실행: 뒷정리는 새 실행이 맡음
+    if (tok !== this.runTok || reason === 'cancelled') return;
     this.scriptRunning = false;
     this.ui.hideDialog();
     await this.ensureVisible();
+    if (tok !== this.runTok) return;
     if (reason === 'gameover') return this.toTitle();
     if (reason === 'ending' || reason === 'title') return;
     if (this.explore.active) {
       this.explore.refresh();
       this.ui.hud(true);
+      this.syncCounter();
       $('#walkpad').classList.remove('hidden');
+      // 탐색으로 돌아올 때마다 자동 저장 (조사 · 대화 결과까지)
+      this.autosave();
     } else if (reason !== 'explore') {
       console.warn('대본이 갈 곳 없이 끝남:', label);
     }
+  }
+  // 진행 중인 대본 · 전투 · 대기를 모두 끊음
+  cancelRun() {
+    this.runTok++;
+    this.vm.cancel();
+    this.battleView.cancel();
+    this.ui.abortPending();
+    this.ui.skip = false;
+    this.ui.syncCtl();
+    this.scriptRunning = false;
+  }
+  stale(gen) {
+    return gen !== this.vm.gen;
   }
   async ensureVisible() {
     if (this.black) {
@@ -182,16 +208,24 @@ class Game {
 
   // VM host
   async say(n) {
+    const gen = this.vm.gen;
     await this.ensureVisible();
+    if (this.stale(gen)) return;
+    // 아직 만나지 않은 동료는 여정의 기록에 보이지 않게
+    if (n.who && SPEAKERS[n.who] === 'bran') this.state.v._met_bran = 1;
     await this.ui.say(n);
   }
   async note(n) {
+    const gen = this.vm.gen;
     await this.ensureVisible();
+    if (this.stale(gen)) return;
     this.ui.hideDialog();
     await this.ui.note(n.title, n.text);
   }
   async choose(n, opts) {
+    const gen = this.vm.gen;
     await this.ensureVisible();
+    if (this.stale(gen)) return null;
     return this.ui.choose(n, opts);
   }
   choiceMade() {}
@@ -212,28 +246,57 @@ class Game {
     }
   }
   async battle(id) {
+    const gen = this.vm.gen;
     await this.ensureVisible();
+    if (this.stale(gen)) return 'cancelled';
     this.ui.hideDialog();
     const res = await this.battleView.run(id);
     return res;
   }
-  checkpoint(pos, label) {
-    this.lastCheckpoint = { state: this.state.snapshot(), pos, label };
+  // 저장된 위치가 들어 있는 라벨 (기록 지점은 언제나 라벨의 맨 바깥에 있음)
+  labelOf(pos) {
+    const b = pos && pos[0] && pos[0].b;
+    const l = b ? b.replace(/#\d+$/, '') : '';
+    return this.story.labels[l] ? l : this.vm.label;
+  }
+  checkpoint(pos) {
+    this.resume = { state: this.state.snapshot(), pos, label: this.labelOf(pos), place: '' };
     this.autosave();
   }
   async chapter(n, pos) {
+    const gen = this.vm.gen;
     const [a, b] = CH_TITLES[n] || ['', ''];
-    const snap = { state: this.state.snapshot(), pos, label: this.vm.label };
-    this.meta.chapters[n] = snap;
+    this.resume = { state: this.state.snapshot(), pos, label: this.labelOf(pos), place: '' };
+    this.meta.chapters[n] = { state: this.resume.state, pos, label: this.resume.label };
     this.meta.save();
-    this.lastCheckpoint = snap;
     this.autosave();
     this.ui.hideDialog();
     this.ui.hud(false);
     this.stage.clearActors();
     if (!this.black) await this.ui.fade(true, 600);
+    if (this.stale(gen)) return;
     this.black = true;
     await this.ui.card(a, b, 3.4);
+  }
+  // 탐색 중 대화 · 조사를 시작하기 직전의 모습 (대화 중에 저장하면 이 지점으로)
+  exploreSnap() {
+    const st = this.stage, S = this.state;
+    return {
+      state: S.snapshot(),
+      explore: { ...S.scene },
+      view: {
+        music: currentMusic(), filter: st.filter, weather: st.weather, darkAdd: st.darkAdd, darkOverride: st.darkOverride,
+        hidden: [...st.hidden], dimmed: [...st.dimmed],
+      },
+      place: this.sceneDef(S.scene.id).name || '',
+    };
+  }
+  markExplore() {
+    if (this.explore.active && !this.scriptRunning) this.resume = this.exploreSnap();
+  }
+  syncCounter() {
+    const t = this.state.v._counter;
+    this.ui.setCounter(t ? this.interp(t) : '');
   }
 
   autosave() {
@@ -245,10 +308,10 @@ class Game {
   }
   saveData() {
     const S = this.state;
-    const base = { chapter: S.chapter, place: this.stage.scene ? this.stage.scene.name || '' : '', playtime: Math.round(S.playtime), time: Date.now() };
-    if (this.explore.active && !this.scriptRunning) return { ...base, state: S.snapshot(), explore: { ...S.scene } };
-    if (this.lastCheckpoint) return { ...base, chapter: this.lastCheckpoint.state.chapter, state: this.lastCheckpoint.state, pos: this.lastCheckpoint.pos, label: this.lastCheckpoint.label, playtime: Math.round(S.playtime) };
-    return null;
+    const r = this.explore.active && !this.scriptRunning ? this.exploreSnap() : this.resume;
+    if (!r) return null;
+    const place = r.place || (this.stage.scene && this.stage.scene.name) || '';
+    return { ...r, chapter: r.state.chapter, place, playtime: Math.round(S.playtime), time: Date.now() };
   }
   saveTo(slot) {
     const d = this.saveData();
@@ -261,27 +324,61 @@ class Game {
     if (!d) return;
     await this.startFrom(d);
   }
+  // 저장된 대본 위치가 지금 대본에서도 같은 기록 지점을 가리키는지 (게임이 업데이트되면 달라질 수 있음)
+  validPos(pos) {
+    if (!pos || !pos.length) return false;
+    for (const f of pos) {
+      const nodes = this.story.blocks[f.b];
+      if (!nodes || f.i < 0 || f.i > nodes.length) return false;
+    }
+    const f = pos[pos.length - 1], prev = this.story.blocks[f.b][f.i - 1];
+    return !!prev && prev.t === 'cmd' && (prev.name === 'checkpoint' || prev.name === 'chapter');
+  }
   async startFrom(d) {
-    this.vm.stop('title');
-    this.ui.closeModal();
-    await this.ui.fade(true, 500);
-    this.resetView();
-    const pt = d.playtime || 0;
-    this.state.restore(d.state);
-    this.state.playtime = Math.max(pt, this.state.playtime || 0);
-    this.onTitle = false;
-    this.ui.screen(null);
-    this.black = true;
-    // 실행 중인 대본이 멈출 때까지 기다림
-    for (let i = 0; i < 50 && this.scriptRunning; i++) await sleep(30);
-    this.scriptRunning = false;
-    if (d.explore) {
-      this.lastCheckpoint = null;
-      this.cmdExplore([d.explore.id, d.explore.x, d.explore.face]);
-      await this.ensureVisible();
-    } else {
-      this.lastCheckpoint = { state: d.state, pos: d.pos, label: d.label };
-      this.runScript(d.label, d.pos);
+    if (this.loading) return;
+    this.loading = true;
+    try {
+      // 하던 일을 먼저 모두 끊고 나서 화면을 가림
+      this.cancelRun();
+      this.ui.closeModal();
+      await this.ui.fade(true, 500);
+      this.cancelRun();
+      this.resetView();
+      const pt = d.playtime || 0;
+      this.state.restore(d.state);
+      this.state.playtime = Math.max(pt, this.state.playtime || 0);
+      this.onTitle = false;
+      this.onEnding = false;
+      this.ui.screen(null);
+      this.black = true;
+      this.resume = { ...d };
+      if (d.explore) {
+        this.cmdExplore([d.explore.id, d.explore.x, d.explore.face]);
+        const v = d.view;
+        if (v) {
+          const st = this.stage;
+          if (v.music !== undefined && v.music !== currentMusic()) playMusic(v.music);
+          Object.assign(st, { filter: v.filter ?? null, weather: v.weather ?? null, darkAdd: v.darkAdd || 0, darkOverride: v.darkOverride ?? null });
+          st.hidden = new Set(v.hidden || []);
+          st.dimmed = new Map(v.dimmed || []);
+        }
+        this.syncCounter();
+        this.resume = this.exploreSnap();
+        await this.ensureVisible();
+      } else {
+        this.syncCounter();
+        const label = this.story.labels[d.label] ? d.label : this.labelOf(d.pos);
+        // 대본이 바뀌어 위치가 맞지 않으면 그 장면의 처음부터
+        let pos = this.validPos(d.pos) ? d.pos.map((f) => ({ ...f })) : null;
+        // 장의 시작이면 장 제목부터 다시 보여 줌
+        if (pos) {
+          const f = pos[pos.length - 1];
+          if (this.story.blocks[f.b][f.i - 1].name === 'chapter') f.i--;
+        }
+        this.runScript(label, pos);
+      }
+    } finally {
+      this.loading = false;
     }
   }
   resetView() {
@@ -290,6 +387,7 @@ class Game {
     this.ui.hud(false);
     this.ui.setCounter('');
     $('#choices').classList.add('hidden');
+    $('#card').classList.add('hidden');
     this.ui.choice = null;
     this.ui.wait = null;
     this.ui.typing = null;
@@ -297,6 +395,8 @@ class Game {
     this.battleView.cleanup();
     this.stage.clearActors();
     this.stage.filter = null;
+    this.stage.camFollow = null;
+    this.stage.camTween = null;
     $('#walkpad').classList.add('hidden');
   }
 
@@ -308,6 +408,7 @@ class Game {
       return { text: t, expr: v >= 6 ? 'smile' : v >= 3 ? 'neutral' : 'sad', tag: S.get('mira_weak') ? '지침' : '' };
     }
     if (id === 'bran') {
+      if (S.chapter === 0 && !S.get('_met_bran')) return null;
       if (S.get('bran_dead')) return { text: '이안의 곁에서 마지막까지 싸웠다.', tag: '전사', expr: 'sad' };
       if (S.get('bran_spared')) return { text: '탑의 계단에서 이안과 칼을 맞댔다. 그리고 길을 비켰다.', tag: '계단', expr: 'sad' };
       if (S.get('bran_state') === 'left') return { text: '이안과 다른 길을 택했다. 기사단의 맹세를 지키러 떠났다.', tag: '떠남', expr: 'serious' };
@@ -379,12 +480,13 @@ class Game {
     if (S.music) playMusic(S.music);
     playAmb(S.amb || 'off');
     $('#walkpad').classList.toggle('hidden', false);
-    this.autosaveSoon = true;
   }
 
   async cmd(n) {
     const st = this.stage, ui = this.ui, S = this.state;
     const [a, o] = this.parseOpts(n.argv);
+    // 기다리는 사이 불러오기 · 타이틀로 가기로 실행이 끊겼는지
+    const gen = this.vm.gen, stale = () => this.stale(gen);
     switch (n.name) {
       case 'scene': {
         // 장면 전환: 화면을 가리고 새 장면을 깔아 둔다. 다음 대사나 'show'에서 밝아진다.
@@ -395,7 +497,13 @@ class Game {
         if (!this.black && o.fade !== 'no') {
           ui.hideDialog();
           await ui.fade(true, this.num(o.ms, 500));
+          if (stale()) break;
           this.black = true;
+        }
+        // 기록 지점 바로 뒤의 장면 이름을 저장 목록에 보여 줌
+        if (this.resume && this.resume.pos && !this.resume.place && S2.name) {
+          this.resume.place = S2.name;
+          this.autosave();
         }
         st.clearActors();
         st.setScene(S2, this.num(a[1], 0));
@@ -411,13 +519,9 @@ class Game {
         await this.ensureVisible();
         break;
       case 'explore':
+        // 자동 저장은 대본이 끝나 탐색이 시작될 때 (runScript)
         this.cmdExplore(a);
         await this.ensureVisible();
-        if (this.autosaveSoon) {
-          this.autosaveSoon = false;
-          // 탐색 진입 시점 자동 저장
-          setTimeout(() => !this.scriptRunning && this.explore.active && this.autosave(), 50);
-        }
         break;
       case 'tutorial': {
         const T = {
@@ -429,6 +533,7 @@ class Game {
           this.meta.seenTutorial['t_' + a[0]] = 1;
           this.meta.save();
           await this.ensureVisible();
+          if (stale()) break;
           ui.hideDialog();
           await ui.note(T[0], T[1]);
         }
@@ -469,7 +574,7 @@ class Game {
         if (o.wait !== 'no') {
           await this.ensureVisible();
           await p;
-          if (o.face) A.face = this.num(o.face, A.face);
+          if (!stale() && o.face) A.face = this.num(o.face, A.face);
         }
         break;
       }
@@ -493,7 +598,7 @@ class Game {
         else {
           A.fade = -1.5;
           await sleep(o.wait === 'no' ? 0 : 650);
-          if (o.wait !== 'no') st.removeActor(id);
+          if (o.wait !== 'no' && !stale() && st.actors.get(id) === A) st.removeActor(id);
         }
         break;
       }
@@ -505,6 +610,7 @@ class Game {
         break;
       case 'cam': {
         await this.ensureVisible();
+        if (stale()) break;
         const dur = this.num(a[1], 1.2);
         if (a[0] === 'follow') {
           st.camFollow = this.actorId(a[1] || 'ian');
@@ -530,7 +636,7 @@ class Game {
         ui.hideDialog();
         if (a[0] === 'out') {
           await ui.fade(true, this.num(a[1], 700));
-          this.black = true;
+          if (!stale()) this.black = true;
         } else {
           this.black = false;
           await ui.fade(false, this.num(a[1], 700));
@@ -544,6 +650,7 @@ class Game {
         break;
       case 'wait':
         await this.ensureVisible();
+        if (stale()) break;
         ui.hideDialog();
         await sleep(this.num(a[0], 1) * 1000);
         break;
@@ -580,6 +687,7 @@ class Game {
       }
       case 'vfx': {
         await this.ensureVisible();
+        if (stale()) break;
         const A = st.actors.get(this.actorId(a[1]));
         const x = A ? A.x - st.camX : this.num(a[1], 240);
         const y = A ? A.y - 26 : 120;
@@ -597,7 +705,10 @@ class Game {
         ui.hud(a[0] !== 'off');
         break;
       case 'counter':
-        ui.setCounter(a[0] === 'off' ? '' : this.interp(n.args));
+        // 저장 · 불러오기와 전투 뒤에도 다시 보이도록 상태에 둠
+        if (a[0] === 'off') delete S.v._counter;
+        else S.v._counter = n.args;
+        this.syncCounter();
         break;
       case 'place':
         ui.setPlace(n.args);
@@ -626,6 +737,8 @@ class Game {
     for (const id of S.names) if (!M.namesSeen.includes(id)) M.namesSeen.push(id);
     delete M.saves.auto;
     M.save();
+    this.onEnding = true;
+    this.resume = null;
     this.explore.active = false;
     this.ui.hud(false);
     this.ui.hideDialog();
@@ -668,7 +781,7 @@ class Game {
 
   // ───── 메뉴 ─────
   openMenu() {
-    if (this.onTitle || this.ui.modalOpen()) return;
+    if (this.onTitle || this.onEnding || this.loading || this.ui.modalOpen()) return;
     sfx('click');
     const body = h('div', {});
     const btn = (t, fn, dis) => body.append(h('button', { class: 'btn', text: t, disabled: !!dis, onclick: () => (sfx('click'), fn()) }));
@@ -682,18 +795,20 @@ class Game {
       this.ui.closeModal();
       if (await this.ui.confirm('타이틀로 돌아갈까요? 저장하지 않은 진행은 마지막 자동 저장 지점부터 이어집니다.')) this.toTitle();
     });
-    const sv = this.explore.active && !this.scriptRunning ? '지금 이 자리에서 저장됩니다.' : '대화 중에는 마지막 기록 지점이 저장됩니다.';
+    const sv = this.explore.active && !this.scriptRunning ? '지금 이 자리에서 저장됩니다.' : this.resume && this.resume.explore ? '이 대화를 시작하기 직전이 저장됩니다.' : '대화 중에는 마지막 기록 지점이 저장됩니다.';
     body.append(h('p', { style: { fontSize: '0.75em', color: 'var(--dim)', margin: '0.6em 0 0' }, text: `${CH_TITLES[this.state.chapter]?.join(' — ') || ''} · ${fmtTime(this.state.playtime)} · ${sv}` }));
     this.ui.openModal('메뉴', body);
   }
 
   // ───── 타이틀 ─────
   async toTitle() {
-    this.vm.stop('title');
-    await this.ui.fade(true, 500);
-    this.resetView();
+    this.cancelRun();
     this.onTitle = true;
-    this.lastCheckpoint = null;
+    this.onEnding = false;
+    this.resume = null;
+    await this.ui.fade(true, 500);
+    this.cancelRun();
+    this.resetView();
     this.meta.save();
     const st = this.stage;
     st.setScene(this.sceneDef('title'), 0);
@@ -739,13 +854,16 @@ class Game {
     this.ui.openModal('난이도', body);
   }
   async begin(label = 'start') {
+    this.cancelRun();
     await this.ui.fade(true, 700);
+    this.cancelRun();
     this.resetView();
     this.state.reset(this.meta.settings.diff);
     this.onTitle = false;
+    this.onEnding = false;
     this.ui.screen(null);
     this.black = true;
-    this.lastCheckpoint = null;
+    this.resume = null;
     this.runScript(label);
   }
   chapterSelect() {

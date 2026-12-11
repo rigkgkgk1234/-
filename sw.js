@@ -1,5 +1,5 @@
 // 오프라인 캐시: 한 번 접속하면 인터넷 없이도 플레이할 수 있습니다.
-const CACHE = 'ashnames-v1';
+const CACHE = 'ashnames-v2';
 const FILES = [
   './',
   './index.html',
@@ -35,6 +35,7 @@ const FILES = [
   './fonts/Galmuri11-Bold.woff2',
   './icons/icon-192.png',
   './icons/icon-512.png',
+  './icons/icon-maskable-512.png',
 ];
 
 self.addEventListener('install', (e) => {

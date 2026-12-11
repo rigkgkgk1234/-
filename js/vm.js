@@ -12,6 +12,9 @@ export class VM {
     this.stack = [];
     this.running = false;
     this.halt = false;
+    // 실행 세대: 불러오기 · 타이틀로 가기 등으로 실행을 끊으면 올라감.
+    // 기다리던 일이 늦게 끝나도 예전 실행은 더는 진행하지 않음.
+    this.gen = 0;
     this.resolve = (id) => this.state.get(id);
   }
   cond(c) {
@@ -25,6 +28,7 @@ export class VM {
   }
   // 라벨부터 실행하거나, 저장된 위치에서 이어 실행
   async run(label, pos = null) {
+    const gen = ++this.gen;
     if (pos && pos.every((f) => this.story.blocks[f.b])) this.stack = pos.map((f) => ({ ...f }));
     else {
       if (!this.story.labels[label]) throw new Error('없는 라벨: ' + label);
@@ -35,7 +39,7 @@ export class VM {
     this.running = true;
     this.label = label;
     try {
-      while (this.stack.length && !this.halt) {
+      while (this.stack.length && !this.halt && gen === this.gen) {
         const f = this.stack[this.stack.length - 1];
         const nodes = this.story.blocks[f.b];
         if (!nodes || f.i >= nodes.length) {
@@ -44,19 +48,29 @@ export class VM {
         }
         const n = nodes[f.i++];
         this.cur = n;
-        await this.exec(n);
+        await this.exec(n, gen);
       }
     } finally {
-      this.running = false;
+      if (gen === this.gen) this.running = false;
     }
-    return this.haltReason;
+    return gen === this.gen ? this.haltReason : 'cancelled';
+  }
+  alive(gen) {
+    return gen === this.gen;
   }
   stop(reason) {
     this.halt = true;
     this.haltReason = reason;
   }
+  // 바깥에서 실행을 끊음 (진행 중이던 대기는 버려짐)
+  cancel() {
+    this.gen++;
+    this.halt = true;
+    this.haltReason = 'cancelled';
+    this.running = false;
+  }
 
-  async exec(n) {
+  async exec(n, gen = this.gen) {
     const H = this.host;
     switch (n.t) {
       case 'say':
@@ -81,14 +95,16 @@ export class VM {
           break;
         }
         const k = await H.choose(n, opts);
+        if (!this.alive(gen)) break;
         const o = n.opts[k];
+        if (!o) break;
         if (H.choiceMade) H.choiceMade(n, o);
         this.applyFx(o.fx);
         this.stack.push({ b: o.b, i: 0 });
         break;
       }
       case 'cmd':
-        await this.cmd(n);
+        await this.cmd(n, gen);
         break;
     }
   }
@@ -119,7 +135,7 @@ export class VM {
     }
   }
 
-  async cmd(n) {
+  async cmd(n, gen = this.gen) {
     const S = this.state, H = this.host, a = n.argv;
     switch (n.name) {
       case 'set':
@@ -199,6 +215,7 @@ export class VM {
         pos[pos.length - 1].i -= 1;
         const lose = a.find((x) => x.startsWith('lose='));
         const res = await H.battle(a[0], { pos, snap: S.snapshot(), label: this.label });
+        if (!this.alive(gen) || res === 'cancelled') break;
         S.set('last_battle', res);
         if (res === 'win' || res === 'end') break;
         if (lose) {
@@ -209,11 +226,11 @@ export class VM {
       }
       case 'explore':
         await H.cmd(n);
-        this.stop('explore');
+        if (this.alive(gen)) this.stop('explore');
         break;
       case 'ending':
         await H.cmd(n);
-        this.stop('ending');
+        if (this.alive(gen)) this.stop('ending');
         break;
       default:
         await H.cmd(n);

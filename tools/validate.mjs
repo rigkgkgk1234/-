@@ -37,6 +37,7 @@ const KNOWN = new Set([...VM_CMDS, ...HOST_CMDS]);
 
 const setVars = new Set(['last_battle', '_followers']), readVars = new Map();
 const gotoTargets = new Set();
+const callTargets = new Set();
 const actorLooks = new Map(); // label → actor ids
 const noteRead = (c, at) => {
   for (const v of condVars(c)) {
@@ -66,6 +67,7 @@ const fxCheck = (fx, at) => {
 };
 const lookOk = (l) => !!LOOKS[l];
 
+const cpLabels = new Map();
 for (const [bid, nodes] of Object.entries(story.blocks)) {
   for (let i = 0; i < nodes.length; i++) {
     const n = nodes[i];
@@ -104,6 +106,7 @@ for (const [bid, nodes] of Object.entries(story.blocks)) {
       case 'goto':
       case 'call':
         gotoTargets.add(a[0]);
+        if (n.name === 'call') callTargets.add(a[0]);
         if (!story.labels[a[0]]) err(`${at} 없는 라벨 ${a[0]}`);
         break;
       case 'battle': {
@@ -126,6 +129,16 @@ for (const [bid, nodes] of Object.entries(story.blocks)) {
       case 'checkpoint': {
         const nx = nodes[i + 1];
         if (!nx || nx.t !== 'cmd' || !['scene', 'chapter'].includes(nx.name)) err(`${at} @${n.name} 다음에는 @scene 이 와야 함 (불러오기 시 화면이 비어 있음)`);
+        // 게임이 업데이트되어 저장 위치가 어긋나면 라벨 처음부터 다시 시작하므로,
+        // 기록 지점은 라벨 맨 바깥에 두고 그 앞에는 상태를 바꾸는 줄이 없어야 함
+        const label = bid.replace(/#\d+$/, '');
+        if (story.labels[label] !== bid) err(`${at} @${n.name} 는 라벨 ${label} 의 맨 바깥 단계에 있어야 함`);
+        else {
+          cpLabels.set(label, at);
+          for (const p of nodes.slice(0, i))
+            if (p.t !== 'cmd' || (VM_CMDS.includes(p.name) && !['chapter', 'checkpoint'].includes(p.name)))
+              err(`${at} @${n.name} 앞에 다시 실행되면 안 되는 줄이 있음: ${p.at || p.name || p.t}`);
+        }
         break;
       }
       case 'actor': {
@@ -241,6 +254,7 @@ for (const [v, at] of readVars) if (!setVars.has(v)) err(`${at} 조건에 쓰였
 
 // 아무도 가지 않는 라벨
 for (const l of Object.keys(story.labels)) if (l !== 'start' && !gotoTargets.has(l)) warn(`도달하지 않는 라벨 ${l}`);
+for (const [l, at] of cpLabels) if (callTargets.has(l)) err(`${at} @call 로 부르는 라벨 ${l} 안에 기록 지점이 있음`);
 
 // ───── 무작위 완주 ─────
 const visited = new Set();

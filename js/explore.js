@@ -148,6 +148,8 @@ export class Explore {
     const a = st.actors.get('o:' + o.id);
     if (a && o.kind !== 'mon' && !o.noTurn) a.face = P.x >= a.x ? 1 : -1;
     sfx(o.kind === 'exit' ? 'step' : 'tick');
+    // 대화 중에 저장하면 이 직전으로 돌아옴
+    this.g.markExplore();
     this.g.state.v['seen_' + o.id] = true;
     this.g.runScript(o.run);
   }
