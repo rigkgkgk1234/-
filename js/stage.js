@@ -7,12 +7,19 @@ import { iconCanvas } from './icons.js';
 const FONT = '11px Galmuri11, monospace';
 
 export class Stage {
-  constructor(canvas) {
+  constructor(canvas, hi = null) {
     canvas.width = W;
     canvas.height = H;
     this.canvas = canvas;
     this.g = canvas.getContext('2d');
     this.g.imageSmoothingEnabled = false;
+    // 글자 층 (화면 해상도). 무대 좌표 그대로 쓰되 크게 그려서 선명하게
+    this.hi = hi;
+    this.hg = hi ? hi.getContext('2d') : null;
+    this.hk = 1;
+    this.hiUsed = true;
+    this.hiStale = true;
+    if (hi) addEventListener('resize', () => (this.hiStale = true));
     [this.lc, this.lg] = makeCanvas(W, H, false);
     this.scene = null;
     this.built = null;
@@ -271,16 +278,59 @@ export class Stage {
       return;
     }
     const txt = { '!': '!', '?': '?', '...': '…', sweat: ';', anger: '#' }[kind] || kind;
-    g.fillStyle = '#1a1420';
-    g.font = FONT;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText(txt, x + 1, y - 7);
+    this.hiText(txt, x + 0.5, y - 7, { col: '#1a1420', font: 'bold 11px Galmuri11, monospace' });
+  }
+
+  // 글자 층 크기를 화면에 맞춤 (기기 픽셀 비율까지, 너무 크면 줄임)
+  syncHi() {
+    const hi = this.hi;
+    this.hiStale = false;
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    let w = Math.round(hi.clientWidth * dpr), h = Math.round(hi.clientHeight * dpr);
+    if (!w || !h) {
+      this.hiStale = true;
+      return;
+    }
+    if (w > 2880) {
+      h = Math.round((h * 2880) / w);
+      w = 2880;
+    }
+    if (hi.width !== w || hi.height !== h) {
+      hi.width = w;
+      hi.height = h;
+    }
+    this.hk = w / W;
+    this.hiUsed = true;
+  }
+  // 선명한 글자 (outline: 테두리 두께, 무대 픽셀 단위)
+  hiText(text, x, y, o = {}) {
+    const g = this.hg || this.g;
+    this.hiUsed = true;
+    g.font = o.font || FONT;
+    g.textAlign = o.align || 'center';
+    g.textBaseline = o.base || 'middle';
+    g.globalAlpha = o.alpha ?? 1;
+    if (o.outline) {
+      g.lineJoin = 'round';
+      g.lineWidth = o.outline;
+      g.strokeStyle = o.stroke || '#100c16';
+      g.strokeText(text, x, y);
+    }
+    g.fillStyle = o.col || '#ffffff';
+    g.fillText(text, x, y);
+    g.globalAlpha = 1;
   }
 
   render() {
     const g = this.g;
     const S = this.scene;
+    const hg = this.hg;
+    if (hg) {
+      if (this.hiStale) this.syncHi();
+      hg.setTransform(1, 0, 0, 1, 0, 0);
+      if (this.hiUsed) hg.clearRect(0, 0, this.hi.width, this.hi.height);
+      this.hiUsed = false;
+    }
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.fillStyle = '#000';
     g.fillRect(0, 0, W, H);
@@ -291,6 +341,7 @@ export class Stage {
       sy = Math.round(rand(-1, 1) * this.shakeMag);
     }
     g.setTransform(1, 0, 0, 1, sx, sy);
+    if (hg) hg.setTransform(this.hk, 0, 0, this.hk, sx * this.hk, sy * this.hk);
     const B = this.built;
     const camX = Math.round(this.camX);
     for (const l of B.layers) g.drawImage(l.c, -Math.round(camX * l.f), 0);
@@ -338,7 +389,7 @@ export class Stage {
     }
     for (const o of this.uiMarks) o(g, this.t, camX);
     // 숫자
-    this.drawTexts(g);
+    this.drawTexts();
     if (this.flashA > 0) {
       g.globalAlpha = this.flashA;
       g.fillStyle = this.flashCol;
@@ -436,20 +487,18 @@ export class Stage {
     }
   }
 
-  drawTexts(g) {
-    g.font = FONT;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
+  // 피해 숫자 · 상태 글씨: 글자 층에 굵고 또렷하게 (테두리를 둘러 어디서든 읽히게)
+  drawTexts() {
     for (const t of this.texts) {
       const k = t.t / t.dur;
+      // 처음엔 살짝 크게 튀어 오름
+      const pop = 1 + Math.max(0, 0.25 - k) * 1.2;
       const y = t.y - 14 * Math.min(1, k * 3) - k * 6;
-      g.globalAlpha = k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1;
-      g.font = t.big ? 'bold 11px Galmuri11, monospace' : FONT;
-      g.fillStyle = '#100c16';
-      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) g.fillText(t.text, t.x + dx, y + dy);
-      g.fillStyle = t.col;
-      g.fillText(t.text, t.x, y);
+      const size = (t.big ? 14 : 12) * pop;
+      this.hiText(t.text, t.x, y, {
+        font: `bold ${size.toFixed(1)}px Galmuri11, monospace`, col: t.col, outline: t.big ? 3.2 : 2.6,
+        alpha: k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1,
+      });
     }
-    g.globalAlpha = 1;
   }
 }

@@ -2,7 +2,7 @@
 import { Battle } from './battle_core.js';
 import { ENCOUNTERS, SKILLS, HEROES } from './data/battle.js';
 import { GROUND } from './bg.js';
-import { monster, portrait } from './art.js';
+import { monster, portrait, sprite, spriteTop } from './art.js';
 import { $, h, esc, makeCanvas, sleep, clamp, lerp, onTap } from './util.js';
 import { sfx, playMusic, currentMusic } from './audio.js';
 import { ITEMS } from './state.js';
@@ -18,6 +18,26 @@ const HUGE_X = 384;
 const TUT = {
   basic: ['전투의 기본', '위쪽 줄은 *행동 순서*입니다. 빠른 쪽이 더 자주 움직입니다.\n\n적의 머리 위 표시는 *다음에 할 행동*과 노리는 대상입니다. 빨갛게 깜박이는 칼 표시는 강한 공격이니 대비하세요.\n\n기본 공격은 일행이 함께 쓰는 *빛*을 1 모읍니다. 강한 기술은 빛을 씁니다.\n\n재그림자에게 맞으면 이름 옆의 *재* 칸(○)이 채워집니다. 칸이 모두 차면 *잠식*되어 큰 피해를 입고 한 차례 쉬게 됩니다.\n\n*방어*는 받는 피해를 절반으로 줄이고 빛을 1 모읍니다.'],
   mira: ['함께 싸우기', '미라의 *등불 휘두르기*는 재그림자에게 특히 아픕니다.\n\n*따스한 빛*은 체력을 돌려주고 쌓인 재를 털어냅니다.\n\n이안의 *수호*로 적이 노리는 동료를 대신 막을 수 있습니다.\n\n빛 막대 곁의 *자동* 단추를 누르면 일행이 알아서 싸웁니다. 전투가 어려우면 설정에서 *이야기 난이도*로 바꿀 수 있습니다.'],
+};
+
+// 차례 · 대상 화살표 (도트, 진한 테두리 · 왼쪽 윗부분은 밝게) — 11×10, 끝이 (5, 8)
+function arrowSprite(fill, light, dark) {
+  const rows = [3, 3, 3, 9, 7, 5, 3, 1]; // 꼬리 → 끝
+  const [c, g] = makeCanvas(11, 10);
+  const on = (x, y) => y >= 1 && y <= rows.length && Math.abs(x - 5) <= (rows[y - 1] - 1) / 2;
+  for (let y = 0; y < 10; y++)
+    for (let x = 0; x < 11; x++) {
+      if (on(x, y)) g.fillStyle = (x < 5 && y <= 5) || (x === 5 && y <= 3) ? light : fill;
+      else if ([[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]].some(([dx, dy]) => on(x + dx, y + dy))) g.fillStyle = dark;
+      else continue;
+      g.fillRect(x, y, 1, 1);
+    }
+  return c;
+}
+let arrowCur = null, arrowTgt = null;
+const ARROW = {
+  cur: () => arrowCur || (arrowCur = arrowSprite('#ffb63c', '#fff0b0', '#2a1606')),
+  tgt: () => arrowTgt || (arrowTgt = arrowSprite('#8ad070', '#e4ffd0', '#0e2008')),
 };
 
 export class BattleView {
@@ -38,6 +58,7 @@ export class BattleView {
     });
     $('#stage').addEventListener('pointerdown', (e) => this.stageTap(e));
     this.overlay = (g, t, camX) => this.drawOverlay(g, t, camX);
+    this.tops = new Map();
   }
   syncAuto() {
     $('#bauto').classList.toggle('on', !!this.g.autoBattle);
@@ -151,7 +172,8 @@ export class BattleView {
       a.x += 34;
       a.alpha = 0;
     }
-    if (!st.overlays.includes(this.overlay)) st.overlays.push(this.overlay);
+    // 체력 · 의도 · 차례 표시는 조명 뒤에 그려서 어두운 곳에서도 또렷하게
+    if (!st.uiMarks.includes(this.overlay)) st.uiMarks.push(this.overlay);
     this.active = true;
     this.el.classList.remove('hidden');
     $('#ui').classList.add('inbattle');
@@ -248,7 +270,7 @@ export class BattleView {
     this.cmd = null;
     this.el.classList.add('hidden');
     $('#ui').classList.remove('inbattle');
-    st.overlays = st.overlays.filter((o) => o !== this.overlay);
+    st.uiMarks = st.uiMarks.filter((o) => o !== this.overlay);
     $('#bcmd').innerHTML = '';
     this.msg('');
     this.g.ui.setCounter('');
@@ -568,7 +590,11 @@ export class BattleView {
         // 의도 (전투가 끝났으면 더 보이지 않음)
         if (u.intent && !B.outcome) {
           const top = Math.max(26, y - s.foot + (u.huge ? 20 : a.kind === 'char' ? 6 : 2)) - 4;
+          // 이 적 위로 피해 숫자가 떠 있으면 의도 표시를 흐리게 (숫자가 가려지지 않게)
+          const busy = st.texts.some((tx) => Math.abs(tx.x - x) < 26 && tx.t < tx.dur);
+          g.globalAlpha = busy ? 0.25 : 1;
           this.drawIntent(g, x, top, u, t);
+          g.globalAlpha = 1;
         }
         if (this.tgtSet && this.tgtSet.has(u.uid)) {
           const bob = Math.round(Math.sin(t * 6) * 1.5);
@@ -576,19 +602,18 @@ export class BattleView {
           g.fillRect(x - 1, y + 10 + bob, 3, 2);
           g.fillRect(x - 2, y + 12 + bob, 5, 1);
         }
-      } else if (this.tgtSet && this.tgtSet.has(u.uid)) {
-        const bob = Math.round(Math.sin(t * 6) * 1.5);
-        const oy = this.cur === u ? -7 : 0; // 차례 표시(주황)와 겹치지 않게 위로
-        g.fillStyle = '#9ad07a';
-        g.fillRect(x - 1, y - 50 + oy + bob, 3, 3);
-        g.fillRect(x - 2, y - 52 + oy + bob, 5, 2);
-      }
-      if (u.side === 'p' && this.cur === u && !u.dead) {
-        g.fillStyle = '#f0b860';
-        const bob = Math.round(Math.sin(t * 5) * 1);
-        g.fillRect(x - 2, y - 52 + bob, 5, 1);
-        g.fillRect(x - 1, y - 51 + bob, 3, 1);
-        g.fillRect(x, y - 50 + bob, 1, 1);
+      } else {
+        // 일행: 머리 위 화살표 — 차례(주황, 크게), 대상으로 고를 수 있음(초록, 그 위)
+        const isCur = this.cur === u;
+        const isTgt = this.tgtSet && this.tgtSet.has(u.uid);
+        if (isCur || isTgt) {
+          const top = y - this.topOf(a) - 3;
+          // 무대가 작게 보이는 세로 화면에선 두 배로 (도트 그대로)
+          const r = this.g.ui.stageRect, k = r && r.w < 560 ? 2 : 1;
+          const bob = Math.round(Math.sin(t * 5) * 1.6 * k);
+          if (isCur) g.drawImage(ARROW.cur(), x - 5 * k, top - 9 * k + bob, 11 * k, 10 * k);
+          if (isTgt) g.drawImage(ARROW.tgt(), x - 5 * k, top - 9 * k - (isCur ? 12 * k : 0) + Math.round(Math.sin(t * 6 + 1) * 1.5 * k), 11 * k, 10 * k);
+        }
       }
     }
     g.restore();
@@ -649,7 +674,17 @@ export class BattleView {
       g.fillRect(ix + 2, iy, 1, 6);
       g.fillRect(ix, iy + 2, 5, 1);
     }
-    g.fillText(label, x0 + iw + 3 + tw / 2, y);
+    this.g.stage.hiText(label, x0 + iw + 3 + tw / 2, y, { col, base: 'alphabetic', alpha: g.globalAlpha });
+  }
+  // 서 있는 그림 기준 머리 높이 (자세가 바뀌어도 화살표가 들썩이지 않게)
+  topOf(a) {
+    if (a.kind !== 'char') return 40;
+    let v = this.tops.get(a.look);
+    if (v == null) {
+      v = Math.min(60, spriteTop(sprite(a.look, 'idle0')));
+      this.tops.set(a.look, v);
+    }
+    return v;
   }
 
   // ───── 연출 ─────

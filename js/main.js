@@ -31,7 +31,7 @@ class Game {
   constructor() {
     this.meta = new Meta();
     this.state = new State();
-    this.stage = new Stage($('#cv'));
+    this.stage = new Stage($('#cv'), $('#hi'));
     this.ui = new UI(this);
     this.input = new Input((e) => this.key(e));
     this.explore = new Explore(this);
