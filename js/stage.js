@@ -2,6 +2,7 @@
 import { W, H, GROUND, buildScene, drawDyn } from './bg.js';
 import { sprite, monster, ghostSprite } from './art.js';
 import { makeCanvas, rgba, clamp, lerp, rand } from './util.js';
+import { iconCanvas } from './icons.js';
 
 const FONT = '11px Galmuri11, monospace';
 
@@ -258,10 +259,16 @@ export class Stage {
   }
 
   drawBubble(g, x, y, kind) {
-    const txt = { '!': '!', '?': '?', '...': '…', note: '♪', sweat: ';', heart: '♥', anger: '#' }[kind] || kind;
     g.fillStyle = '#f4ecdc';
     g.fillRect(x - 6, y - 12, 13, 10);
     g.fillRect(x - 1, y - 2, 3, 2);
+    // ♥ ♪ 는 기기에 따라 컬러 이모지로 그려지므로 도트 아이콘으로
+    const ico = (kind === 'heart' || kind === 'note') && iconCanvas(kind);
+    if (ico) {
+      g.drawImage(ico, Math.round(x + 1 - ico.width / 2), Math.round(y - 7 - ico.height / 2));
+      return;
+    }
+    const txt = { '!': '!', '?': '?', '...': '…', sweat: ';', anger: '#' }[kind] || kind;
     g.fillStyle = '#1a1420';
     g.font = FONT;
     g.textAlign = 'center';

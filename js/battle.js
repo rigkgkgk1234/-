@@ -8,6 +8,7 @@ import { sfx, playMusic, currentMusic } from './audio.js';
 import { ITEMS } from './state.js';
 import { josa } from './ui.js';
 import { SPEAKERS } from './data/looks.js';
+import { iconHTML } from './icons.js';
 
 // 화면 x, 높이 보정 (앞줄 → 뒷줄)
 const PSLOTS = [[206, 3], [180, -5], [154, 4], [128, -4], [102, 2]];
@@ -450,7 +451,7 @@ export class BattleView {
       for (let i = 0; i < u.ashMax; i++) ash += i < u.ash ? '<b class="on">●</b>' : '○';
       const cls = 'pm' + (this.cur === u ? ' act' : '') + (u.dead ? ' dead' : '') + (this.tgtSet && this.tgtSet.has(u.uid) ? ' tgt' : '');
       const el = h('div', { class: cls },
-        h('span', { class: 'nm', text: u.name + (u.channel ? ' ✦' : '') }),
+        h('span', { class: 'nm', html: esc(u.name) + (u.channel ? ' ' + iconHTML('spark', '이름을 부르는 중') : '') }),
         h('div', { class: 'hp', html: `<i class="${r < 0.3 ? 'low' : ''}" style="width:${r * 100}%"></i>${sh ? `<b style="right:auto;width:${sh * 100}%"></b>` : ''}` }),
         h('div', { class: 'meta', html: `<span>${u.hp}/${u.maxHp}</span><span class="ash">재 ${ash}</span>${this.statusText(u) ? `<span class="st">${esc(this.statusText(u))}</span>` : ''}` })
       );

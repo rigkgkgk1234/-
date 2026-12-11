@@ -1,6 +1,7 @@
 // 화면 UI: 대화창 · 선택지 · 알림 · 메뉴 · 기록 · 설정 · 타이틀 · 엔딩
 import { $, h, esc, makeCanvas, clamp, fmtTime, onTap } from './util.js';
 import { portrait } from './art.js';
+import { iconHTML, iconTokens, installIcons } from './icons.js';
 import { LOOKS, SPEAKERS, EXPR } from './data/looks.js';
 import { TRUST, ITEMS, NAMES, PARTY_INFO } from './state.js';
 import { sfx } from './audio.js';
@@ -31,6 +32,7 @@ export class UI {
     this.port = $('#portrait');
     this.pc = this.port.querySelector('canvas').getContext('2d');
     this.pc.imageSmoothingEnabled = false;
+    installIcons();
     this.layout();
     window.addEventListener('resize', () => this.layout());
     window.visualViewport && window.visualViewport.addEventListener('resize', () => this.layout());
@@ -78,11 +80,10 @@ export class UI {
       sw = vw;
       sh = (sw * 9) / 16;
       sx = 0;
-      // 무대 · 대화창 · 선택지를 한 덩어리로 보고 화면 세로 가운데쯤에 둠 (위로 쏠리지 않게)
-      const fsP = clamp(vw / 25, 13, 19) * (this.g.meta.settings.fontSize || 1);
-      const below = fsP * 24 + 20; // 무대 아래 대화창과 선택지가 차지하는 높이
-      const sat = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--sat')) || 0;
-      sy = Math.max(Math.min(vh * 0.08, 40) + sat, (vh - sh - below) / 2);
+      // 무대를 화면 세로 한가운데에 둠 — 위쪽은 선택지 · 일행 상태, 아래쪽은 대화창 · 명령 자리
+      const cs = getComputedStyle(document.documentElement);
+      const sat = parseInt(cs.getPropertyValue('--sat')) || 0, sab = parseInt(cs.getPropertyValue('--sab')) || 0;
+      sy = Math.round(sat + (vh - sat - sab - sh) / 2);
     } else {
       sx = (vw - sw) / 2;
       sy = (vh - sh) / 2;
@@ -95,6 +96,7 @@ export class UI {
     const scale = this.g.meta.settings.fontSize || 1;
     const fs = portrait ? clamp(vw / 25, 13, 19) : clamp(sw / 44, 12, 22);
     R.setProperty('--fs', fs * scale + 'px');
+    R.setProperty('--ipx', Math.max(1, Math.round((fs * scale) / 8)) + 'px'); // 도트 아이콘 한 칸 크기
     document.body.classList.toggle('portrait', portrait);
     this.isPortrait = portrait;
     this.stageRect = { x: sx, y: sy, w: sw, h: sh };
@@ -127,7 +129,7 @@ export class UI {
     return { name: n.who, look: look && LOOKS[look] ? look : null, expr: EXPR[n.expr] || 'neutral', think };
   }
   formatText(t) {
-    return esc(t).replace(/\*([^*]+)\*/g, '<em>$1</em>');
+    return iconTokens(esc(t).replace(/\*([^*]+)\*/g, '<em>$1</em>'));
   }
   hideDialog() {
     this.dlg.classList.add('hidden');
@@ -292,11 +294,17 @@ export class UI {
         b.dataset.k = o.k;
         onTap(b, () => this.pickChoice(o.k));
       } else {
-        b.innerHTML = `<span class="n">🔒</span>${this.formatText(o.text)}<span class="lk">${esc(o.lock)}</span>`;
+        b.innerHTML = `<span class="n">${iconHTML('lock', '잠김')}</span>${this.formatText(o.text)}<span class="lk">${esc(o.lock)}</span>`;
         onTap(b, () => sfx('deny'));
       }
       list.append(b);
     });
+    // 제자리(세로: 무대 위 빈자리, 가로: 대화창 위)에 다 들어가지 않으면 더 넓게 펼침
+    // (나타나는 움직임의 transform 은 빼고 재려고 offsetHeight 로 계산)
+    box.classList.remove('over');
+    const bs = getComputedStyle(box), kids = [...box.children].filter((c) => c.offsetHeight > 0);
+    const need = kids.reduce((a, c) => a + c.offsetHeight, 0) + (parseFloat(bs.rowGap) || 0) * Math.max(0, kids.length - 1);
+    if (need > parseFloat(bs.maxHeight) + 1) box.classList.add('over');
     sfx('choice');
     return new Promise((res) => {
       this.choice = { res, opts, timed: n.timed, left: n.timed || 0, sel: -1 };
@@ -429,7 +437,7 @@ export class UI {
   openModal(title, body, opt = {}) {
     const m = $('#modal');
     m.innerHTML = '';
-    const close = h('button', { class: 'x', text: opt.noClose ? '' : '닫기 ✕' });
+    const close = h('button', { class: 'x', html: opt.noClose ? '' : '닫기 ' + iconHTML('close') });
     const win = h('div', { class: 'win' }, h('h2', {}, h('span', { text: title }), close), opt.tabs || '', h('div', { class: 'body' }, body));
     m.append(win);
     m.classList.remove('hidden');

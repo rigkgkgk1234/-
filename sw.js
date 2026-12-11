@@ -15,6 +15,7 @@ const FILES = [
   './js/data/looks.js',
   './js/data/scenes.js',
   './js/explore.js',
+  './js/icons.js',
   './js/input.js',
   './js/main.js',
   './js/script.js',
