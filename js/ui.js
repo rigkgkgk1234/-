@@ -34,20 +34,17 @@ export class UI {
     this.layout();
     window.addEventListener('resize', () => this.layout());
     window.visualViewport && window.visualViewport.addEventListener('resize', () => this.layout());
-    // 대화 넘기기: 대화창/무대를 누르면 진행
-    const adv = (e) => {
-      if (this.choice || this.modalOpen()) return;
+    // 대화 넘기기: 단추 · 선택지 · 창이 아닌 곳이면 어디를 눌러도 진행
+    // (대화창, 초상화, 무대, 대화창 아래와 양옆의 빈 공간까지)
+    const NO_ADV = 'button, a, input, select, textarea, #choices, #modal, #note, #screen > .scr, #bcmd, #bparty, #walkpad, #dctl';
+    window.addEventListener('pointerdown', (e) => {
+      if (e.button > 0 || this.choice || this.modalOpen()) return;
+      if (e.target.closest && e.target.closest(NO_ADV)) return;
       if (this.wait || this.typing) {
         e.preventDefault();
         this.advance();
       }
-    };
-    $('#dbox').addEventListener('pointerdown', (e) => {
-      if (e.target.closest('#dctl')) return;
-      adv(e);
     });
-    $('#portrait').addEventListener('pointerdown', adv);
-    $('#stage').addEventListener('pointerdown', adv);
     $('#dctl').addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) return;
@@ -81,9 +78,11 @@ export class UI {
       sw = vw;
       sh = (sw * 9) / 16;
       sx = 0;
-      sy = Math.max(0, Math.min(vh * 0.08, 40));
+      // 무대 · 대화창 · 선택지를 한 덩어리로 보고 화면 세로 가운데쯤에 둠 (위로 쏠리지 않게)
+      const fsP = clamp(vw / 25, 13, 19) * (this.g.meta.settings.fontSize || 1);
+      const below = fsP * 24 + 20; // 무대 아래 대화창과 선택지가 차지하는 높이
       const sat = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--sat')) || 0;
-      sy += sat;
+      sy = Math.max(Math.min(vh * 0.08, 40) + sat, (vh - sh - below) / 2);
     } else {
       sx = (vw - sw) / 2;
       sy = (vh - sh) / 2;

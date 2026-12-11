@@ -198,15 +198,16 @@ button {
   position: fixed;
   left: calc(var(--sx) + var(--sw) * 0.02);
   width: calc(var(--sw) * 0.96);
-  bottom: calc(100vh - var(--sy) - var(--sh) + var(--sh) * 0.03);
+  bottom: calc(100vh - var(--sy) - var(--sh) + var(--sh) * 0.025);
   display: flex;
   align-items: flex-end;
   pointer-events: auto;
+  font-size: 0.92em;
 }
 #portrait {
   flex: none;
-  width: calc(var(--sh) * 0.38);
-  height: calc(var(--sh) * 0.38);
+  width: calc(var(--sh) * 0.25);
+  height: calc(var(--sh) * 0.25);
   margin-right: -2px;
   position: relative;
   z-index: 2;
@@ -228,11 +229,11 @@ button {
 }
 #dbox {
   flex: 1;
-  min-height: calc(var(--sh) * 0.27);
-  background: var(--panel);
+  min-height: calc(var(--sh) * 0.19);
+  background: rgba(14, 12, 22, 0.86);
   border: 2px solid var(--line);
   box-shadow: 0 0 0 2px #000, inset 0 0 30px rgba(0, 0, 0, 0.5);
-  padding: 0.75em 1em 1.4em;
+  padding: 0.65em 1em 1.15em;
   position: relative;
 }
 #dname {
@@ -250,8 +251,8 @@ button {
   display: none;
 }
 #dtext {
-  line-height: 1.6;
-  min-height: 3.2em;
+  line-height: 1.55;
+  min-height: 3.1em;
   white-space: pre-wrap;
   word-break: keep-all;
   overflow-wrap: anywhere;
@@ -308,7 +309,7 @@ button {
   position: fixed;
   left: calc(var(--sx) + var(--sw) * 0.15);
   width: calc(var(--sw) * 0.7);
-  bottom: calc(100vh - var(--sy) - var(--sh) + var(--sh) * 0.36);
+  bottom: calc(100vh - var(--sy) - var(--sh) + var(--sh) * 0.3);
   display: flex;
   flex-direction: column;
   gap: 0.45em;
@@ -772,9 +773,11 @@ body.nomobile #walkpad {
   font-size: 0.7em;
   color: #5a5464;
 }
+/* 세로 화면: 무대는 가리지 않고, 무대 아래 남은 자리 가운데에 제목과 메뉴 */
 body.portrait .title {
-  background: linear-gradient(0deg, rgba(5, 4, 10, 0.95) 0%, rgba(5, 4, 10, 0.8) 50%, rgba(0, 0, 0, 0) 75%);
-  justify-content: flex-end;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) calc(var(--sy) + var(--sh) * 0.8), rgba(5, 4, 10, 0.92) calc(var(--sy) + var(--sh) + 2em));
+  padding-top: calc(var(--sy) + var(--sh) + 1em);
+  justify-content: center;
   align-items: center;
   text-align: center;
 }
@@ -1054,6 +1057,7 @@ body.portrait #dialog {
   left: calc(8px + var(--sal));
   width: calc(100vw - 16px - var(--sal) - var(--sar));
   align-items: flex-start;
+  font-size: 1em;
 }
 body.portrait #portrait {
   width: 5.5em;
