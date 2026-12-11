@@ -245,6 +245,8 @@ export class Battle {
       dmg -= absorbed;
       if (tgt.st.shield <= 0) delete tgt.st.shield;
     }
+    // 일정 체력에서 물러나는 상대(endAt)는 한 번에 큰 피해를 받아도 쓰러지지 않고 무릎을 꿇음
+    if (this.def.endAt && tgt.key === this.def.endAt.id && dmg >= tgt.hp) dmg = Math.max(0, tgt.hp - 1);
     tgt.hp = Math.max(0, tgt.hp - dmg);
     const e = { t: 'hit', u: tgt, src, dmg, absorbed, poison: !!opt.poison, ash: !!opt.ash };
     if (tgt.hp <= 0) this.kill(tgt);
@@ -299,6 +301,7 @@ export class Battle {
       const b = this.units.find((u) => u.key === this.def.endAt.id);
       if (b && (b.dead || b.hp / b.maxHp <= this.def.endAt.hp)) {
         this.outcome = 'win';
+        b.yielded = true;
         ev.push({ t: 'yield', u: b });
       }
     }
@@ -412,14 +415,8 @@ export class Battle {
         }
         break;
       case 'aoe':
-        for (const t of P) {
-          const r = this.hit(e, t, A.pow);
-          ev.push(r);
-          if (r.t === 'hit' && !t.dead) {
-            if (A.ash) this.addAsh(t, A.ash, ev);
-            if (A.vuln) t.st.vuln = A.vuln;
-          }
-        }
+        // 전체 공격도 수호받는 동료 몫은 지켜 주는 동료가 대신 맞음 ('전체' 강공격과 같게)
+        for (const t of P) strike(t, A.pow);
         break;
       case 'buff':
         if (A.buff) {
@@ -545,7 +542,7 @@ export class Battle {
         }
         if (S.wall) {
           u.st.wall = true;
-          ev.push({ t: 'status', u, text: '방패벽', all: true });
+          ev.push({ t: 'status', u, text: '방패벽', all: true, party: true });
         }
         if (S.guard && !S.taunt) ev.push({ t: 'status', u, text: '방어' });
         if (S.channel) {
@@ -561,8 +558,10 @@ export class Battle {
       case 'allAllies':
         for (const p of this.party()) {
           if (S.shield) p.st.shield = (p.st.shield || 0) + Math.round(p.maxHp * S.shield + u.atk * (S.shieldAtk || 0));
-          if (S.evade) p.st.evade = { p: S.evade[0], t: S.evade[1] + (p === u ? 1 : 0) };
-          if (S.buff === 'atk') p.st.atkUp = S.turns + (p === u ? 1 : 0);
+          // 회피: 각자 차례가 시작될 때 줄어듦 — 쓴 사람도 다른 동료와 같은 횟수만큼
+          if (S.evade) p.st.evade = { p: S.evade[0], t: S.evade[1] };
+          // 공격력: 차례가 시작될 때 먼저 줄어드므로 +1 해야 모두가 '두 차례' 강해진 채로 행동함
+          if (S.buff === 'atk') p.st.atkUp = S.turns + 1;
         }
         ev.push({ t: 'status', u, text: S.shield ? '빛의 장막' : S.evade ? '연막' : '공격력 상승', all: true, party: true });
         break;

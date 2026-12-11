@@ -194,6 +194,11 @@ export class BattleView {
     // 결과
     this.renderAll(null);
     const out = B.outcome;
+    // 쓴 물건 · 잠재운 재그림자 반영 (이기거나, 져도 이야기가 이어지는 전투일 때. 다시 싸우면 처음 그대로)
+    if (out === 'win' || def.losable) {
+      for (const [k, n] of Object.entries(B.used)) S.item(k, -n);
+      S.rested += B.rested;
+    }
     if (out === 'win') {
       sfx('victory');
       this.msg(def.survive ? '버텨 냈다!' : '승리');
@@ -201,9 +206,6 @@ export class BattleView {
         const a = st.actors.get('b:' + u.uid);
         if (a) a.pose = 'idle0';
       }
-      // 쓴 물건 · 잠재운 재그림자 반영
-      for (const [k, n] of Object.entries(B.used)) S.item(k, -n);
-      S.rested += B.rested;
     } else {
       this.msg(def.losable ? '…' : '쓰러졌다');
     }
@@ -411,7 +413,8 @@ export class BattleView {
     if (s.guard) out.push('방어');
     if (s.protectedBy) out.push('수호받음');
     if (s.taunt) out.push('도발');
-    if (s.wall) out.push('방패벽');
+    // 방패벽은 쓴 사람만이 아니라 일행 모두를 지킴
+    if (s.wall || (u.side === 'p' && !u.dead && this.B && this.B.wallOn())) out.push('방패벽');
     if (s.shield) out.push('장막 ' + s.shield);
     if (s.evade) out.push('회피');
     if (s.atkUp) out.push('공격↑');
@@ -531,8 +534,8 @@ export class BattleView {
           if (u.st.guard) dot('#8ab0ff');
           if (u.st.evade) dot('#c0c0d0');
         }
-        // 의도
-        if (u.intent) {
+        // 의도 (전투가 끝났으면 더 보이지 않음)
+        if (u.intent && !B.outcome) {
           const top = Math.max(26, y - s.foot + (u.huge ? 20 : a.kind === 'char' ? 6 : 2)) - 4;
           this.drawIntent(g, x, top, u, t);
         }
@@ -670,7 +673,7 @@ export class BattleView {
   }
 
   restPose(u) {
-    if (u.dead) return 'kneel';
+    if (u.dead || u.yielded) return 'kneel';
     if (u.st.guard || u.st.wall || u.st.taunt > 0) return 'guard';
     return null;
   }
@@ -750,8 +753,16 @@ export class BattleView {
           break;
         case 'status':
           if (e.all) {
-            const L = e.party ? B.party() : B.enemies();
-            for (const u of L) st.floatText(this.sx(u), this.headY(u), e.text, '#a8c8ff');
+            // 일행이 건 효과(방패벽 · 장막 …)는 일행 위에, 적이 건 효과는 적 위에
+            // 글씨는 무리 한가운데 위에 한 번만(나란히 서 있으면 서로 겹침), 각자에게는 빛 고리
+            const L = e.party || e.u.side === 'p' ? B.party() : B.enemies();
+            const col = e.u.side === 'e' ? '#f0c060' : '#a8c8ff';
+            if (L.length) {
+              const xs = L.map((u) => this.sx(u));
+              const cx = Math.round((Math.min(...xs) + Math.max(...xs)) / 2);
+              st.floatText(cx, Math.min(...L.map((u) => this.headY(u))) - 6, e.text, col);
+              for (const u of L) st.ring(this.sx(u), this.headY(u) + 24, col, 16, 0.45);
+            }
           } else st.floatText(this.sx(e.u), this.headY(e.u), e.text, e.u.side === 'e' ? '#f0c060' : '#a8c8ff');
           sfx('guard', 0.7);
           await sleep(260);
@@ -789,9 +800,16 @@ export class BattleView {
           sfx('light');
           await sleep(500);
           break;
-        case 'yield':
+        case 'yield': {
           this.msg(josa(e.u.name, '이', '가') + ' 무릎을 꿇었다');
+          const a = this.actorOf(e.u);
+          if (a && a.kind === 'char') {
+            a.pose = 'kneel';
+            a.restPose = 'kneel';
+            a.hurtT = 0;
+          }
           break;
+        }
         case 'survived':
           break;
         case 'protectFail':
@@ -907,6 +925,13 @@ export class BattleView {
       a.alpha = 0.6;
       st.floatText(this.sx(u), this.headY(u) - 8, '쓰러짐', '#ff8a7a');
       await sleep(300);
+    } else if (u.boss && a.kind === 'char') {
+      // 사람 우두머리는 사라지지 않고 무릎을 꿇음 (전투 뒤 이야기와 같게)
+      a.pose = 'kneel';
+      a.restPose = 'kneel';
+      a.hurtT = 0;
+      st.burst(this.sx(u), this.headY(u) + 30, '#8a7a6a', 14, 40, { up: 20 });
+      await sleep(320);
     } else {
       a.fade = -2.2;
       st.burst(this.sx(u), this.headY(u) + 20, u.shade ? '#4a4650' : '#8a3a3a', u.huge ? 50 : 22, 60, { up: 30 });

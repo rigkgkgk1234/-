@@ -1421,13 +1421,13 @@ body:not(.portrait) #bmsg {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* 세로 화면: 좁은 일행 칸에서 재 칸(○)이 잘리지 않게 줄을 나눔 */
-body.portrait .pm .meta {
+/* 좁은 일행 칸에서 재 칸(○) · 상태(방패벽 …)가 잘리지 않게 줄을 나눔 (가로 · 세로 모두) */
+.pm .meta {
   flex-wrap: wrap;
   white-space: normal;
   gap: 0 0.5em;
 }
-body.portrait .pm .meta > span {
+.pm .meta > span {
   white-space: nowrap;
 }
 body.portrait #bmsg {
