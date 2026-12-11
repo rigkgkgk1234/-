@@ -19,26 +19,26 @@ export const BASE_SKILLS = {
 export const SKILLS = {
   ian_strike: { name: '찌르기', tgt: 'enemy', pow: 1.0, gain: 1, anim: 'thrust', desc: '갈고리창으로 찌른다.' },
   ian_hook: { name: '걸어 당기기', tgt: 'enemy', pow: 0.7, cost: 1, delay: 50, anim: 'thrust', desc: '갈고리로 걸어 넘어뜨려 적의 차례를 크게 늦춘다.' },
-  ian_guard: { name: '수호', tgt: 'ally', protect: true, gain: 1, anim: 'guard', desc: '다음 차례까지 동료 하나에게 오는 공격을 대신 받는다. 자신은 방어 태세.' },
+  ian_guard: { name: '수호', tgt: 'ally', protect: true, gain: 1, anim: 'guard', desc: '다음 차례까지 동료 하나에게 오는 공격을 대신 받으며, 자신은 방어 태세를 취한다.' },
   ian_sweep: { name: '휩쓸기', tgt: 'allEnemies', pow: 0.62, cost: 3, anim: 'sweep', desc: '창을 크게 휘둘러 모든 적을 벤다.' },
-  ian_resolve: { name: '결의', tgt: 'enemy', pow: 1.6, missing: 1.2, cost: 4, anim: 'thrust', desc: '잃은 체력이 많을수록 강해지는 일격. 놓지 않겠다는 마음.' },
+  ian_resolve: { name: '결의', tgt: 'enemy', pow: 1.6, missing: 1.2, cost: 4, anim: 'thrust', desc: '잃은 체력이 많을수록 강해지는 일격. 끝까지 놓지 않겠다는 마음이 담겼다.' },
   mira_lamp: { name: '등불 휘두르기', tgt: 'enemy', pow: 0.8, vsShade: 1.9, gain: 1, anim: 'lamp', desc: '등불로 후려친다. 재그림자에게 특히 아프다.' },
   mira_heal: { name: '따스한 빛', tgt: 'ally', heal: 0.22, healAtk: 1.0, cleanse: 2, cost: 2, anim: 'cast', desc: '동료 하나의 상처를 감싸고 재 2를 털어낸다.' },
-  mira_requiem: { name: '진혼', tgt: 'enemy', pow: 0.9, vsShade: 1.4, rest: 0.42, cost: 2, anim: 'cast', desc: '체력이 42% 이하인 재그림자를 죽이지 않고 고이 잠재운다. 그 밖에는 빛으로 공격.' },
+  mira_requiem: { name: '진혼', tgt: 'enemy', pow: 0.9, vsShade: 1.4, rest: 0.42, cost: 2, anim: 'cast', desc: '체력이 42% 이하인 재그림자를 죽이지 않고 고이 잠재운다. 그 밖의 적은 빛으로 공격한다.' },
   mira_veil: { name: '빛의 장막', tgt: 'allAllies', shield: 0.16, shieldAtk: 1.2, cost: 3, anim: 'cast', desc: '모든 동료를 빛의 장막으로 감싸 피해를 막는다.' },
   mira_purify: { name: '정화의 불꽃', tgt: 'allEnemies', pow: 0.55, vsShade: 2.0, cleanseAll: true, cost: 4, anim: 'cast', desc: '모든 동료의 재를 씻어내고 모든 적을 태운다.' },
   bran_smash: { name: '내려치기', tgt: 'enemy', pow: 1.0, gain: 1, anim: 'swing', desc: '검으로 내려친다.' },
-  bran_taunt: { name: '도발', tgt: 'self', taunt: 2, guard: true, gain: 1, anim: 'guard', desc: '방패를 두드려 두 차례 동안 적의 공격을 끌어온다. 자신은 방어 태세.' },
+  bran_taunt: { name: '도발', tgt: 'self', taunt: 2, guard: true, gain: 1, anim: 'guard', desc: '방패를 두드려 두 차례 동안 적의 공격을 끌어오며, 자신은 방어 태세를 취한다.' },
   bran_wall: { name: '방패벽', tgt: 'self', wall: true, cost: 2, anim: 'guard', desc: '다음 차례까지 모든 동료가 받는 피해를 40% 줄인다.' },
   bran_judgment: { name: '심판', tgt: 'enemy', pow: 1.75, stun: 1, cost: 4, anim: 'swing', desc: '온 힘으로 내려쳐 적을 기절시킨다.' },
   serin_twin: { name: '쌍격', tgt: 'enemy', pow: 0.56, hits: 2, gain: 1, anim: 'thrust', desc: '두 단검으로 연달아 벤다.' },
-  serin_poison: { name: '독날', tgt: 'enemy', pow: 0.5, poison: [0.45, 3], cost: 1, anim: 'thrust', desc: '독을 바른 칼날. 세 차례 동안 독 피해.' },
-  serin_smoke: { name: '연막', tgt: 'allAllies', evade: [0.45, 2], cost: 3, anim: 'cast', desc: '연막을 터뜨려 두 차례 동안 동료들이 공격을 피하기 쉬워진다.' },
-  serin_execute: { name: '마무리', tgt: 'enemy', pow: 1.1, execute: [0.35, 2.6], cost: 3, anim: 'thrust', desc: '체력이 35% 이하인 적에게 치명적인 일격.' },
+  serin_poison: { name: '독날', tgt: 'enemy', pow: 0.5, poison: [0.45, 3], cost: 1, anim: 'thrust', desc: '독을 바른 칼날로 베어 세 차례 동안 독 피해를 준다.' },
+  serin_smoke: { name: '연막', tgt: 'allAllies', evade: [0.45, 2], cost: 3, anim: 'cast', desc: '연막을 터뜨려 두 차례 동안 동료들이 공격을 더 잘 피하게 한다.' },
+  serin_execute: { name: '마무리', tgt: 'enemy', pow: 1.1, execute: [0.35, 2.6], cost: 3, anim: 'thrust', desc: '체력이 35% 이하인 적에게 치명적인 일격을 날린다.' },
   corwin_slash: { name: '베기', tgt: 'enemy', pow: 1.0, gain: 1, anim: 'swing', desc: '검으로 벤다.' },
   corwin_charge: { name: '돌격', tgt: 'enemy', pow: 1.45, cost: 2, anim: 'thrust', desc: '방패를 앞세워 돌진한다.' },
-  corwin_rally: { name: '외침', tgt: 'allAllies', buff: 'atk', turns: 2, cost: 2, anim: 'cast', desc: '"등불을 위하여!" 두 차례 동안 동료들의 공격력 상승.' },
-  guard: { name: '방어', tgt: 'self', guard: true, gain: 1, anim: 'guard', desc: '다음 차례까지 받는 피해 절반. 빛 +1.' },
+  corwin_rally: { name: '외침', tgt: 'allAllies', buff: 'atk', turns: 2, cost: 2, anim: 'cast', desc: '"등불을 위하여!" 두 차례 동안 동료들의 공격력을 높인다.' },
+  guard: { name: '방어', tgt: 'self', guard: true, gain: 1, anim: 'guard', desc: '다음 차례까지 받는 피해를 절반으로 줄이고 빛을 1 모은다.' },
   // 마지막 전투 전용
   mira_call: { name: '이름 부르기', tgt: 'self', channel: true, anim: 'cast', desc: '회색 속의 이름을 부른다.' },
 };
@@ -173,11 +173,11 @@ export const ENCOUNTERS = {
   grey1: { scene: 'grey', cam: 200, enemies: ['shade2', 'shade3', 'shade2'], music: 'battle' },
   grey_rest: {
     scene: 'grey', cam: 700, enemies: ['shade_big2', 'shade3', 'shade_big2'], music: 'boss',
-    events: [{ at: 'start', say: [['브란/진지', '쉬는 동안 등불이 약해지니 몰려왔군.'], ['이안/진지', '미라를 지켜! 한 놈도 다가오게 하지 마!']] }],
+    events: [{ at: 'start', say: [['브란/진지', '쉬는 사이 등불이 약해지자 몰려왔군.'], ['이안/진지', '미라를 지켜! 한 놈도 다가오게 하지 마!']] }],
   },
   colossus: {
     scene: 'grey_heart', cam: 0, enemies: ['colossus'], music: 'boss',
-    events: [{ at: 'start', say: [['미라/놀람', '수백 명이… 하나로 엉켜 있어. 다들 아프다고 울고 있어!']] }, { at: 'hp', id: 'colossus', below: 0.4, say: [['이안/진지', '조금만 더! 놈의 가슴, 저 불씨를 노려!']] }],
+    events: [{ at: 'start', say: [['미라/놀람', '수백 명이… 하나로 엉켜 있어. 다들 아프다고 울고 있어!']] }, { at: 'hp', id: 'colossus', below: 0.4, say: [['이안/진지', '조금만 더! 놈의 가슴에 박힌 저 불씨를 노려!']] }],
   },
   sewer: { scene: 'lower', cam: 50, enemies: ['hound2', 'shade3', 'hound2'], music: 'battle' },
   tower_gate: {
@@ -190,7 +190,7 @@ export const ENCOUNTERS = {
   },
   bran_stairs: {
     scene: 'tower', cam: 200, enemies: ['knight', 'bran_b', 'knight'], music: 'boss',
-    events: [{ at: 'start', say: [['브란/진지', '여기서부터는 지나갈 수 없다. 네가 어떤 길을 골랐든.']] }, { at: 'hp', id: 'bran_b', below: 0.5, say: [['브란/아픔', '…왜 아직도 날 베지 않는 거냐, 이안.']] }],
+    events: [{ at: 'start', say: [['브란/진지', '네가 어떤 길을 골랐든, 여기서부터는 지나갈 수 없다.']] }, { at: 'hp', id: 'bran_b', below: 0.5, say: [['브란/아픔', '…왜 아직도 날 베지 않는 거냐, 이안.']] }],
   },
   serin_final: {
     scene: 'chamber', cam: 0, enemies: ['serin_f'], music: 'boss',

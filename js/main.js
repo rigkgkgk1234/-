@@ -529,7 +529,7 @@ class Game {
       if (f === 'dead') return { text: '잿빛 숲에서 이안의 손에 죽었다.', tag: '죽음', expr: 'sad' };
       if (S.get('serin_left')) return { text: '불의 방에서 끝내 이안의 선택을 등지고 떠났다.', tag: '떠남', expr: 'sad' };
       if (!S.get('p_serin') && f === 'released' && !S.get('serin_joined')) return { text: '숲에서 풀려나 사라졌다. 어디선가 지켜보고 있을지도 모른다.', tag: '떠남', expr: 'smirk' };
-      const t = v >= 7 ? '이안 일행을 동료라 부른다. 웃는 얼굴이 늘었다.' : v >= 4 ? '이안 일행과 함께 걷는다. 여전히 날이 서 있지만.' : v >= 2 ? '경계를 풀지 않는다. 언제든 칼을 뽑을 수 있다.' : '이안 일행을 원수로 여긴다.';
+      const t = v >= 7 ? '이안 일행을 동료라 부른다. 웃는 얼굴이 늘었다.' : v >= 4 ? '여전히 날이 서 있지만, 이안 일행과 함께 걷는다.' : v >= 2 ? '경계를 풀지 않는다. 언제든 칼을 뽑을 수 있다.' : '이안 일행을 원수로 여긴다.';
       return { text: t, expr: v >= 6 ? 'smile' : 'serious', tag: S.get('serin_hostile') ? '적대' : '' };
     }
     return null;
@@ -540,11 +540,11 @@ class Game {
     else if (S.chapter >= 1) out.push({ name: '코윈', text: S.get('corwin_wounded') && !S.get('corwin_healed') ? '숲에서 입은 상처가 깊다.' : '대장을 따르는 젊은 기사. 아직 살아 있다.' });
     if (S.get('godwin_exposed')) out.push({ name: '고드윈', text: '제비뽑기를 속인 일이 마을에 알려졌다.' });
     else if (S.get('godwin_owes')) out.push({ name: '고드윈', text: '이안에게 약점을 잡혔다. 기사 휘장을 내주었다.' });
-    if (S.get('kas_ally')) out.push({ name: '카스', text: '재의 손과 손을 잡았다. 그의 계획이 무엇이든.' });
+    if (S.get('kas_ally')) out.push({ name: '카스', text: '이안 일행과 손을 잡았다. 그 계획이 무엇이든 이제 한배를 탔다.' });
     else if (S.get('kas_hostile')) out.push({ name: '카스', text: '재의 손은 이제 이안 일행을 노린다.' });
     if (S.get('varek_yield')) out.push({ name: '바렉', text: '딸의 편지를 읽고, 등불의 방 문을 열어 두었다.' });
     else if (S.get('varek_doubt')) out.push({ name: '바렉', text: '흔들렸지만, 대감시관의 자리를 내려놓지 못했다.' });
-    if (S.get('petro_exposed')) out.push({ name: '페트로', text: '숨겨 둔 잉걸이 드러나 소금 나루 사람들 앞에 섰다.' });
+    if (S.get('petro_exposed')) out.push({ name: '페트로', text: '숨겨 둔 잉걸이 드러나 소금 나루 사람들 앞에 무릎을 꿇었다.' });
     return out;
   }
 
@@ -877,7 +877,7 @@ class Game {
     }
     for (const e of this.extraStatus()) sum.append(h('div', { class: 'logline', html: `<span class="who">${esc(e.name)}</span> ${esc(e.text)}` }));
     sum.append(h('h3', { text: '이름의 책' }));
-    sum.append(h('div', { class: 'logline', text: S.names.length ? S.names.map((id) => NAMES[id].name).join(' · ') + ` — ${S.names.length}개의 이름을 불렀다.` : '아무의 이름도 부르지 못했다.' }));
+    sum.append(h('div', { class: 'logline', text: S.names.length ? S.names.map((id) => NAMES[id].name).join(' · ') + ` — ${S.names.length}개의 이름을 불렀다.` : '누구의 이름도 부르지 못했다.' }));
     if (S.rested) sum.append(h('div', { class: 'logline', text: `잠재운 재그림자: ${S.rested}` }));
     sum.append(h('h3', { text: '기록' }));
     sum.append(h('div', { class: 'logline', text: `플레이 시간 ${fmtTime(S.playtime)} · 찾은 엔딩 ${found} / ${Object.keys(ENDINGS).length}${first ? ' · 새 엔딩!' : ''}` }));
@@ -962,8 +962,8 @@ class Game {
       this.ui.closeModal();
       this.begin();
     } }, t, h('small', { text: d })));
-    opt('story', '이야기', '전투가 쉬워집니다. 이야기와 선택에 집중하고 싶다면.');
-    opt('normal', '보통', '기술과 순서를 생각하며 싸워야 합니다. 권장.');
+    opt('story', '이야기', '전투가 쉬워집니다. 이야기와 선택에 집중하고 싶을 때 고르세요.');
+    opt('normal', '보통', '기술과 순서를 생각하며 싸워야 합니다. 권장하는 난이도입니다.');
     opt('hard', '어려움', '적이 강하고 빛이 부족합니다. 모든 기술을 써야 합니다.');
     body.append(h('p', { style: { fontSize: '0.75em', color: 'var(--dim)' }, text: '난이도는 설정에서 언제든 바꿀 수 있습니다. 이야기는 약 2시간입니다.' }));
     this.ui.openModal('난이도', body);
