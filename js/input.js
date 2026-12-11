@@ -6,6 +6,8 @@ export class Input {
     this.onPress = onPress;
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Control') this.ctrl = true;
+      // 음량 막대 같은 입력칸에서는 방향키를 그 칸이 쓰게 둠
+      if (e.target && e.target.tagName === 'INPUT') return;
       if (!e.repeat) {
         if (this.onPress(e)) e.preventDefault();
       } else if (['ArrowLeft', 'ArrowRight', 'a', 'd'].includes(e.key)) e.preventDefault();

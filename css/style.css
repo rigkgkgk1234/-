@@ -772,6 +772,75 @@ body.nomobile #walkpad {
   color: var(--amber);
   border-color: var(--amber);
 }
+/* 음량: [−10] ───●─── [+10] 80% */
+.vrow > span {
+  flex: none;
+  min-width: 3.5em;
+}
+.vctl {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  max-width: 22em;
+}
+.vstep {
+  flex: none;
+  padding: 0.3em 0.55em;
+  border: 1px solid var(--line);
+  font-size: 0.82em;
+  color: var(--gold);
+  background: rgba(30, 24, 40, 0.9);
+}
+.vstep:active {
+  border-color: var(--amber);
+}
+.vv {
+  flex: none;
+  width: 3.2em;
+  text-align: right;
+  font-size: 0.85em;
+  color: var(--amber);
+}
+input.vol {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1;
+  min-width: 5em;
+  height: 1.6em; /* 손가락으로 잡기 쉽게 — 막대는 가운데에 가늘게 */
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: none;
+}
+input.vol::-webkit-slider-runnable-track {
+  height: 8px;
+  background: linear-gradient(90deg, var(--amber) 0 var(--p, 0%), #2a2230 var(--p, 0%));
+  border: 1px solid var(--line);
+}
+input.vol::-moz-range-track {
+  height: 8px;
+  background: linear-gradient(90deg, var(--amber) 0 var(--p, 0%), #2a2230 var(--p, 0%));
+  border: 1px solid var(--line);
+}
+input.vol::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 18px;
+  margin-top: -6px;
+  background: #fff2d6;
+  border: 2px solid #1a1420;
+  box-shadow: 0 0 0 1px var(--amber);
+}
+input.vol::-moz-range-thumb {
+  width: 12px;
+  height: 16px;
+  background: #fff2d6;
+  border: 2px solid #1a1420;
+  border-radius: 0;
+  box-shadow: 0 0 0 1px var(--amber);
+}
 
 /* ───── 타이틀 ───── */
 .title {
@@ -1078,6 +1147,13 @@ body.portrait .title .sub {
   color: var(--amber);
   white-space: nowrap;
 }
+.sk {
+  word-break: keep-all; /* '재그림자' 같은 낱말이 중간에서 끊기지 않게 */
+}
+/* 대상 고르기 단추는 이름 · 체력 · 행동 예고가 들어가므로 한 줄 전체를 씀 */
+#bcmd .sk.tgt {
+  grid-column: 1 / -1;
+}
 .sk .c.gain {
   color: var(--green);
 }
@@ -1250,7 +1326,9 @@ body:not(.portrait) #bcmd {
   bottom: auto;
   left: calc(var(--sx) + 8px + var(--sal));
   right: auto;
-  width: calc(var(--sw) * 0.46);
+  /* 단추 폭은 가장 긴 글자에 맞춤 (두 칸 같은 폭) — 화면 폭의 46% 를 넘지 않게 */
+  width: max-content;
+  max-width: calc(var(--sw) * 0.46);
   max-height: calc(var(--sh) * 0.4);
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1262,7 +1340,14 @@ body:not(.portrait) #bcmd .sk.back {
   grid-column: 1 / -1;
 }
 body:not(.portrait) #bcmd .sk {
-  padding: 0.3em 0.5em;
+  padding: 0.3em 0.7em;
+  gap: 1.4em; /* 기술 이름과 빛 사이 여유 */
+}
+/* 설명 · 이름표는 패널 폭을 넓히지 않고 단추 폭 안에서 줄바꿈 */
+body:not(.portrait) #bcmd .sk.desc,
+body:not(.portrait) #bcmd .who {
+  width: 0;
+  min-width: 100%;
 }
 body:not(.portrait) #bparty {
   display: grid;

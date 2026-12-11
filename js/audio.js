@@ -1,6 +1,10 @@
 // WebAudio 합성 음악 · 효과음 · 환경음 (음원 파일 없음)
 let ctx = null, master, musicBus, sfxBus, ambBus, verb, verbSend, noiseBuf;
-const vol = { music: 0.7, sfx: 0.8 };
+const vol = { music: 0.8, sfx: 0.9 };
+// 설정 음량(0~1) → 실제 크기: 귀에 고르게 들리도록 제곱 곡선에 배율을 곱함
+// (기본값에서 음악 평균 약 -17 dBFS, 효과음 최고 약 -6 dBFS 가 되게 맞춤)
+const MUSIC_K = 1.0, AMB_K = 1.1, SFX_K = 3.0;
+const curve = (v) => Math.max(0, Math.min(1, v)) ** 2;
 
 export function initAudio() {
   if (ctx) {
@@ -10,21 +14,30 @@ export function initAudio() {
   const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
   if (!AC) return;
   ctx = new AC();
+  // 부드러운 압축 → 마지막에 소리가 찢어지지 않게 막는 리미터
+  const limit = ctx.createDynamicsCompressor();
+  limit.threshold.value = -1.5;
+  limit.knee.value = 0;
+  limit.ratio.value = 20;
+  limit.attack.value = 0.002;
+  limit.release.value = 0.1;
+  limit.connect(ctx.destination);
   const comp = ctx.createDynamicsCompressor();
-  comp.threshold.value = -16;
-  comp.ratio.value = 5;
-  comp.connect(ctx.destination);
+  comp.threshold.value = -12;
+  comp.knee.value = 10;
+  comp.ratio.value = 3;
+  comp.connect(limit);
   master = ctx.createGain();
-  master.gain.value = 0.9;
+  master.gain.value = 1;
   master.connect(comp);
   musicBus = ctx.createGain();
-  musicBus.gain.value = vol.music * 0.32;
+  musicBus.gain.value = curve(vol.music) * MUSIC_K;
   musicBus.connect(master);
   sfxBus = ctx.createGain();
-  sfxBus.gain.value = vol.sfx * 0.5;
+  sfxBus.gain.value = curve(vol.sfx) * SFX_K;
   sfxBus.connect(master);
   ambBus = ctx.createGain();
-  ambBus.gain.value = vol.music * 0.35;
+  ambBus.gain.value = curve(vol.music) * AMB_K;
   ambBus.connect(master);
   // 잔향
   verb = ctx.createConvolver();
@@ -54,9 +67,9 @@ export function setVolumes(m, s) {
   vol.music = m;
   vol.sfx = s;
   if (!ctx) return;
-  musicBus.gain.setTargetAtTime(m * 0.32, ctx.currentTime, 0.2);
-  ambBus.gain.setTargetAtTime(m * 0.35, ctx.currentTime, 0.2);
-  sfxBus.gain.setTargetAtTime(s * 0.5, ctx.currentTime, 0.05);
+  musicBus.gain.setTargetAtTime(curve(m) * MUSIC_K, ctx.currentTime, 0.05);
+  ambBus.gain.setTargetAtTime(curve(m) * AMB_K, ctx.currentTime, 0.05);
+  sfxBus.gain.setTargetAtTime(curve(s) * SFX_K, ctx.currentTime, 0.03);
 }
 
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);

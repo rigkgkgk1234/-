@@ -338,14 +338,14 @@ export class BattleView {
       for (const t of list) {
         const intent = t.side === 'e' && t.intent ? this.intentText(t) : '';
         const st = this.statusText(t);
-        const b = h('button', { class: 'sk' }, h('span', { html: `${esc(B.label(t))} <small style="color:var(--dim)">${t.hp}/${t.maxHp}${st ? ' · ' + esc(st) : ''}</small>` }), h('span', { class: 'c', style: { color: 'var(--dim)' }, text: intent }));
+        const b = h('button', { class: 'sk tgt' }, h('span', { html: `${esc(B.label(t))} <small style="color:var(--dim)">${t.hp}/${t.maxHp}${st ? ' · ' + esc(st) : ''}</small>` }), h('span', { class: 'c', style: { color: 'var(--dim)' }, text: intent }));
         onTap(b, () => go(t));
         box.append(b);
         this.targets.set(t.uid, () => go(t));
       }
       this.markTargets(list);
     } else {
-      const b = h('button', { class: 'sk', style: { justifyContent: 'center', color: 'var(--amber)' }, text: '사용' });
+      const b = h('button', { class: 'sk tgt', style: { justifyContent: 'center', color: 'var(--amber)' }, text: '사용' });
       onTap(b, () => go(null));
       box.append(b);
     }

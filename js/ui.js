@@ -4,7 +4,7 @@ import { portrait } from './art.js';
 import { iconHTML, iconTokens, installIcons } from './icons.js';
 import { LOOKS, SPEAKERS, EXPR } from './data/looks.js';
 import { TRUST, ITEMS, NAMES, PARTY_INFO } from './state.js';
-import { sfx } from './audio.js';
+import { sfx, setVolumes } from './audio.js';
 
 export function josa(word, a, b) {
   const c = word.charCodeAt(word.length - 1);
@@ -597,8 +597,34 @@ export class UI {
     };
     seg('글자 속도', 'textSpeed', [[0, '느림'], [1, '보통'], [2, '빠름'], [3, '즉시']]);
     seg('자동 진행 대기', 'autoDelay', [[2.6, '길게'], [1.6, '보통'], [0.9, '짧게']]);
-    seg('음악', 'music', [[0, '끔'], [0.35, '작게'], [0.7, '보통'], [1, '크게']]);
-    seg('효과음', 'sfx', [[0, '끔'], [0.4, '작게'], [0.8, '보통'], [1, '크게']]);
+    // 음량: 끌어서 1%씩 (마우스 휠 · 방향키도 1%), 양옆 단추로 10%씩
+    const volume = (label, key) => {
+      const input = h('input', { type: 'range', min: 0, max: 100, step: 1, class: 'vol', 'aria-label': label });
+      const out = h('span', { class: 'vv' });
+      const set = (v, done) => {
+        v = clamp(Math.round(v), 0, 100);
+        S[key] = v / 100;
+        input.value = v;
+        input.style.setProperty('--p', v + '%');
+        out.textContent = v ? v + '%' : '끔';
+        setVolumes(S.music, S.sfx);
+        if (done) {
+          this.g.meta.save();
+          if (key === 'sfx') sfx('confirm'); // 효과음은 바뀐 크기로 한 번 들려줌
+        }
+      };
+      input.addEventListener('input', () => set(+input.value, false));
+      input.addEventListener('change', () => set(+input.value, true));
+      input.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        set(+input.value + (e.deltaY < 0 ? 1 : -1), true);
+      }, { passive: false });
+      const step = (d) => h('button', { class: 'vstep', text: (d > 0 ? '+' : '−') + Math.abs(d), 'aria-label': `${label} ${d > 0 ? '+' : '-'}${Math.abs(d)}%`, onclick: () => set(+input.value + d, true) });
+      set((S[key] ?? 0) * 100, false);
+      body.append(h('div', { class: 'row vrow' }, h('span', { text: label }), h('div', { class: 'vctl' }, step(-10), input, step(10), out)));
+    };
+    volume('음악', 'music');
+    volume('효과음', 'sfx');
     seg('글꼴', 'font', [['pixel', '픽셀'], ['plain', '일반']]);
     seg('글자 크기', 'fontSize', [[0.9, '작게'], [1, '보통'], [1.15, '크게']], () => this.layout());
     seg('화면 흔들림', 'shake', [[true, '켬'], [false, '끔']]);

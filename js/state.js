@@ -134,8 +134,8 @@ const ls = {
 export const DEFAULT_SETTINGS = {
   textSpeed: 2, // 0 느림 1 보통 2 빠름 3 즉시
   autoDelay: 1.6,
-  music: 0.7,
-  sfx: 0.8,
+  music: 0.8,
+  sfx: 0.9,
   font: 'pixel',
   shake: true,
   skipUnread: false,
