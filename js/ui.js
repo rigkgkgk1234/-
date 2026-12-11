@@ -139,32 +139,75 @@ export class UI {
     let sw = Math.min(vw, (vh * 16) / 9), sh = (sw * 9) / 16;
     const portrait = vh - sh > Math.min(260, vh * 0.32) && vw < vh * 1.1;
     let sx, sy;
+    // 그림판(무대 그림)의 실제 크기 · 위치: 보통은 보이는 무대와 같음. 세로 화면 전투에선 더 크게 그리고 양옆을 잘라 냄
+    let cw, cx = 0, cy = 0, ch;
+    const scale = this.g.meta.settings.fontSize || 1;
+    const fs = portrait ? clamp(vw / 25, 13, 19) : clamp(sw / 44, 12, 22);
     if (portrait) {
       sw = vw;
       sh = (sw * 9) / 16;
       sx = 0;
-      // 무대를 화면 세로 한가운데에 둠 — 위쪽은 선택지 · 일행 상태, 아래쪽은 대화창 · 명령 자리
+      cw = sw;
       const cs = getComputedStyle(document.documentElement);
       const sat = parseInt(cs.getPropertyValue('--sat')) || 0, sab = parseInt(cs.getPropertyValue('--sab')) || 0;
-      sy = Math.round(sat + (vh - sat - sab - sh) / 2);
+      const bv = this.bview;
+      if (bv) {
+        // 세로 화면 전투: 싸우는 자리(일행 ~ 적)만 화면 폭에 꽉 차게 확대
+        // 무대 아래 자리: 일행 체력 칸 · 빛 · 명령 (명령은 단추 네 줄 정도)
+        const f = fs * scale, rows = Math.ceil(Math.max(1, bv.n || 3) / 2);
+        const below = 8 + rows * (f * 3.05 + 4) + 6 + f * 1.7 + 6 + f * 13.6 + 6;
+        const room = vh - sat - sab - below - 4;
+        let Z = clamp(480 / Math.max(1, bv.x1 - bv.x0), 1, 2);
+        // 높이가 모자라면 빈 바닥 · 하늘을 잘라 내고, 그래도 모자라면 덜 확대
+        const Y1 = 236, Y0 = bv.huge ? 36 : 64;
+        const full = (vw * Z * 9) / 16;
+        let y0 = 0, y1 = 270;
+        if (full > room) {
+          const keep = (room / full) * 270; // 보여 줄 수 있는 줄 수
+          y1 = Math.max(Y1, Math.min(270, keep));
+          y0 = Math.min(Y0, Math.max(0, y1 - keep));
+          if (y1 - y0 > keep) Z = Math.max(1, (room / (y1 - y0)) * 270 * 16 / 9 / vw);
+        }
+        cw = vw * Z;
+        ch = (cw * 9) / 16;
+        sh = Math.min(ch, Math.round(((y1 - y0) / 270) * ch));
+        cy = -Math.round((y0 / 270) * ch);
+        cx = clamp(Math.round(vw / 2 - (((bv.x0 + bv.x1) / 2) / 480) * cw), Math.round(vw - cw), 0);
+        // 남는 높이는 위아래로 나눔 (빈 곳이 한쪽에 몰리지 않게)
+        sy = Math.round(sat + clamp((vh - sat - sab - sh - below) / 2, 4, vh));
+      } else {
+        // 무대를 화면 세로 한가운데에 둠 — 위쪽은 선택지 · 일행 상태, 아래쪽은 대화창 · 명령 자리
+        sy = Math.round(sat + (vh - sat - sab - sh) / 2);
+      }
     } else {
       sx = (vw - sw) / 2;
       sy = (vh - sh) / 2;
+      cw = sw;
     }
     const R = document.documentElement.style;
     R.setProperty('--sx', sx + 'px');
     R.setProperty('--sy', sy + 'px');
     R.setProperty('--sw', sw + 'px');
     R.setProperty('--sh', sh + 'px');
-    const scale = this.g.meta.settings.fontSize || 1;
-    const fs = portrait ? clamp(vw / 25, 13, 19) : clamp(sw / 44, 12, 22);
+    ch = ch || sh;
+    R.setProperty('--cx', cx + 'px');
+    R.setProperty('--cy', cy + 'px');
+    R.setProperty('--cw', cw + 'px');
+    R.setProperty('--ch', ch + 'px');
     R.setProperty('--fs', fs * scale + 'px');
     R.setProperty('--ipx', Math.max(1, Math.round((fs * scale) / 8)) + 'px'); // 도트 아이콘 한 칸 크기
     document.body.classList.toggle('portrait', portrait);
     this.isPortrait = portrait;
     // 선택지가 떠 있는 동안 화면을 돌리면 대화창도 그 방향에 맞게 (세로: 감춤, 가로: 보임)
     if (this.choice && this.choiceDlg) this.dlg.classList.toggle('hidden', portrait);
-    this.stageRect = { x: sx, y: sy, w: sw, h: sh };
+    // 무대 좌표 ↔ 화면 좌표 변환은 그림판 전체 기준
+    this.stageRect = { x: sx + cx, y: sy + cy, w: cw, h: ch };
+    document.body.classList.toggle('bzoom', !!(portrait && this.bview));
+  }
+  // 세로 화면 전투에서 확대해 보여 줄 무대 범위 (무대 좌표 x0~x1, 일행 수 n). null 이면 원래대로
+  setBattleView(v) {
+    this.bview = v;
+    this.layout();
   }
   // 무대 좌표(480×270) → 화면 좌표
   toScreen(x, y) {

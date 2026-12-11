@@ -96,8 +96,10 @@ export class BattleView {
       res = 'gameover';
       break;
     }
+    if (res === 'gameover') G.ui.setBattleView(null);
     if (res !== 'gameover') {
       await G.ui.fade(true, 400);
+      G.ui.setBattleView(null);
       if (tok !== this.token) return 'cancelled';
       st.setScene(saved.scene, saved.camX);
       Object.assign(st, { camFollow: saved.camFollow, filter: saved.filter, darkAdd: saved.darkAdd, darkOverride: saved.darkOverride, weather: saved.weather });
@@ -151,8 +153,17 @@ export class BattleView {
     }));
     this.def = def;
     this.id = id;
+    // 이야기가 벌어지던 그 자리에서 싸움: 같은 장면이면 카메라 · 조명(꺼진 등불, 어둠)을 그대로
+    const same = st.scene && st.scene.id === def.scene;
+    const keep = same && { camX: st.camX, darkOverride: st.darkOverride, darkAdd: st.darkAdd, hidden: new Set(st.hidden), dimmed: new Map(st.dimmed), filter: st.filter, weather: st.weather };
     st.clearActors();
-    st.setScene(G.sceneDef(def.scene), def.cam || 0);
+    st.setScene(G.sceneDef(def.scene), keep ? keep.camX : def.cam || 0);
+    if (keep) {
+      Object.assign(st, { darkOverride: keep.darkOverride, darkAdd: keep.darkAdd, hidden: keep.hidden, dimmed: keep.dimmed, filter: keep.filter, weather: keep.weather });
+      // 너무 어두우면 싸우는 모습이 안 보이므로 조금 밝힘
+      const S0 = st.scene, dark = (st.darkOverride ?? S0.dark ?? 0) + st.darkAdd;
+      if (dark > 0.62) st.darkOverride = 0.62 - st.darkAdd;
+    }
     st.camFollow = null;
     st.camTween = null;
     this.cam = st.camX;
@@ -166,6 +177,14 @@ export class BattleView {
     this.slots = [];
     const foes = B.units.filter((x) => x.side === 'e');
     for (const u of foes) this.placeEnemy(u, false);
+    // 세로 화면: 싸우는 자리(일행 맨 뒤 ~ 적이 설 수 있는 맨 끝)만 확대해 보여 줌
+    {
+      const grow = def.waves || foes.some((u) => (u.pattern || []).includes('summon'));
+      const en = Math.max(1, Math.min(5, grow ? B.maxField : foes.length));
+      const x0 = PSLOTS[Math.min(P.length, 5) - 1][0] - 24;
+      const x1 = foes.some((u) => u.huge) ? HUGE_X + 76 : ESLOTS[en - 1][0] + 26;
+      ui.setBattleView({ x0, x1, n: P.length, huge: foes.some((u) => u.huge) });
+    }
     // 처음 싸울 때: 적이 오른쪽에서 스며 나오며 다가옴 (전투가 툭 시작되지 않게)
     const intro = tries === 0 ? foes.map((u) => st.actors.get('b:' + u.uid)).filter(Boolean) : [];
     for (const a of intro) {
@@ -250,7 +269,7 @@ export class BattleView {
     }
     await sleep(out === 'win' ? 1300 : 1100);
     if (gone()) return 'cancelled';
-    this.cleanup();
+    this.cleanup(true);
     return out;
   }
 
@@ -264,8 +283,10 @@ export class BattleView {
     this.cleanup();
   }
 
-  cleanup() {
+  cleanup(keepView) {
     const st = this.g.stage;
+    // 확대는 보통 화면이 어두워진 뒤에 풂 (run) — 끊길 때 · 게임 오버는 바로
+    if (!keepView) this.g.ui.setBattleView(null);
     this.active = false;
     this.cmd = null;
     this.el.classList.add('hidden');
@@ -609,7 +630,7 @@ export class BattleView {
         if (isCur || isTgt) {
           const top = y - this.topOf(a) - 3;
           // 무대가 작게 보이는 세로 화면에선 두 배로 (도트 그대로)
-          const r = this.g.ui.stageRect, k = r && r.w < 560 ? 2 : 1;
+          const k = this.g.ui.isPortrait ? 2 : 1;
           const bob = Math.round(Math.sin(t * 5) * 1.6 * k);
           if (isCur) g.drawImage(ARROW.cur(), x - 5 * k, top - 9 * k + bob, 11 * k, 10 * k);
           if (isTgt) g.drawImage(ARROW.tgt(), x - 5 * k, top - 9 * k - (isCur ? 12 * k : 0) + Math.round(Math.sin(t * 6 + 1) * 1.5 * k), 11 * k, 10 * k);

@@ -144,7 +144,7 @@ export const ENCOUNTERS = {
   },
   road_shades: { scene: 'riverroad', cam: 200, enemies: ['shade2', 'hound', 'shade2'], music: 'battle' },
   manor_fight: {
-    scene: 'manor', cam: 60, enemies: ['guard', 'merc', 'guard'], music: 'boss',
+    scene: 'saltford', cam: 280, enemies: ['guard', 'merc', 'guard'], music: 'boss',
     events: [{ at: 'start', say: [['도르크', '행정관님 지하실을 봤으면 살려 보낼 수 없지.']] }, { at: 'hp', id: 'merc', below: 0.5, say: [['도르크/분노', '이 정도 돈으론 목숨까지 걸 순 없는데…!']] }],
   },
   pier_defense: {
@@ -156,7 +156,7 @@ export const ENCOUNTERS = {
     scene: 'saltford', cam: 360, enemies: ['shade2', 'shade_big', 'shade2'], music: 'battle',
     events: [{ at: 'start', say: [['브란/진지', '등불이 다시 타오를 때까지 저것들을 막는다!']] }],
   },
-  road_night: { scene: 'riverroad', cam: 500, enemies: ['shade2', 'shade2', 'shade_big', 'hound'], music: 'battle' },
+  road_night: { scene: 'saltford', cam: 280, enemies: ['shade2', 'shade2', 'shade_big', 'hound'], music: 'battle' },
   pass_hounds: { scene: 'pass', cam: 200, enemies: ['hound2', 'shade_big', 'hound2'], music: 'battle' },
   ash_revenge: {
     scene: 'pass', cam: 500, enemies: ['rebel2', 'archer2', 'rebel2', 'archer2'], music: 'boss',
@@ -210,7 +210,7 @@ export const ENCOUNTERS = {
     ],
   },
   flood: {
-    scene: 'tower', cam: 300, enemies: ['flood', 'shade3', 'shade3'], music: 'boss', survive: 4,
+    scene: 'chamber', cam: 0, enemies: ['flood', 'shade3', 'shade3'], music: 'boss', survive: 4,
     waves: { 1: ['shade3'], 2: ['flood'], 3: ['shade3', 'shade3'] },
     events: [{ at: 'start', say: [['세린/진지', '등불이 깨졌어! 회색이 밀려온다!'], ['이안/진지', '사람들이 탑을 빠져나갈 때까지 버텨!']] }],
   },

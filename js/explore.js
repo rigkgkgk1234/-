@@ -5,6 +5,7 @@ import { sfx } from './audio.js';
 import { sprite, ghostSprite, monster, spriteTop } from './art.js';
 
 const RANGE = 24;
+const KEEP = 10; // 이름표가 뜬 뒤에는 이만큼 더 멀어져야 사라짐
 
 export class Explore {
   constructor(game) {
@@ -261,17 +262,28 @@ export class Explore {
     });
     G.state.scene.x = Math.round(P.x);
     G.state.scene.face = P.face;
-    // 가까운 사물
+    // 가까운 사물: 한 번 뜬 이름표는 조금 더 넓은 범위를 벗어날 때까지 그대로 둠
+    // (경계에서 떴다 사라졌다 깜빡이지 않게). 다른 것이 확실히 더 가까울 때만 바꿈
     let near = null, nd = RANGE;
-    if (!busy)
-      for (const o of this.objects()) {
-        if (o.kind === 'deco') continue;
+    if (!busy) {
+      const objs = this.objects().filter((o) => o.kind !== 'deco');
+      const cur = this.near && objs.includes(this.near) ? this.near : null;
+      if (cur) {
+        const d = Math.abs(this.ox(cur) - P.x);
+        if (d < RANGE + KEEP) {
+          near = cur;
+          nd = Math.min(RANGE, d - 6);
+        }
+      }
+      for (const o of objs) {
+        if (o === cur) continue;
         const d = Math.abs(this.ox(o) - P.x);
         if (d < nd) {
           nd = d;
           near = o;
         }
       }
+    }
     this.near = near;
     this.renderHotspots(busy);
   }
@@ -290,23 +302,30 @@ export class Explore {
       return;
     }
     const o = this.near;
-    const key = o ? o.id + ':' + Math.round(this.ox(o) - st.camX) : '';
-    if (key === this._hsKey) return;
-    this._hsKey = key;
-    el.innerHTML = '';
-    if (!o) return;
+    const verb = o ? this.verbOf(o) : '';
+    // 같은 대상이면 이름표를 새로 만들지 않고 자리만 옮김 (새로 만들면 나타나는 움직임이 되풀이돼 떨림)
+    const id = o ? o.id + '|' + verb + '|' + (o.label || '') : '';
+    let b = el.firstElementChild;
+    if (id !== this._hsKey || !b) {
+      this._hsKey = id;
+      el.innerHTML = '';
+      this._hsPos = '';
+      if (!o) return;
+      b = h('button', { class: 'hs', html: `<b>${verb}</b>${o.label || ''}` });
+      b.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        this.interact(o);
+      });
+      el.append(b);
+    }
     // 이름표는 어른 키 높이보다 낮아지지 않게 (옆에 선 이안의 머리를 가리지 않도록)
     const people = o.kind === 'npc' || o.kind === 'ghost' || o.kind === 'mon';
     const [x, y] = this.g.ui.toScreen(this.ox(o) - st.camX, people ? Math.min(this.topOf(o), GROUND - 46) : this.topOf(o));
-    const verb = this.verbOf(o);
-    const b = h('button', { class: 'hs', html: `<b>${verb}</b>${o.label || ''}` });
+    const pos = Math.round(x) + ',' + Math.round(y) + ',' + window.innerWidth;
+    if (pos === this._hsPos) return;
+    this._hsPos = pos;
     b.style.left = x + 'px';
     b.style.top = y + 'px';
-    b.addEventListener('pointerdown', (e) => {
-      e.stopPropagation();
-      this.interact(o);
-    });
-    el.append(b);
     // 화면 밖으로 잘리지 않게 (화면 끝의 출구 이름표)
     const r = b.getBoundingClientRect(), vw = window.innerWidth;
     if (r.left < 4) b.style.left = x + (4 - r.left) + 'px';

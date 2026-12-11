@@ -92,10 +92,15 @@ button {
   width: var(--sw);
   height: var(--sh);
   background: #000;
+  overflow: hidden;
 }
+/* 그림판: 보통은 무대와 같은 크기. 세로 화면 전투에선 더 크게 그리고 양옆(과 빈 하늘 · 바닥)을 잘라 냄 (--cx, --cy, --cw, --ch) */
 #cv {
-  width: 100%;
-  height: 100%;
+  position: absolute;
+  top: var(--cy, 0px);
+  left: var(--cx, 0px);
+  width: var(--cw, 100%);
+  height: var(--ch, 100%);
   display: block;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
@@ -103,9 +108,10 @@ button {
 /* 글자 전용 층: 화면 해상도로 그려서 머리 위 글자가 흐려지지 않게 */
 #hi {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  top: var(--cy, 0px);
+  left: var(--cx, 0px);
+  width: var(--cw, 100%);
+  height: var(--ch, 100%);
   pointer-events: none;
 }
 #ui {
@@ -1477,4 +1483,49 @@ body:not(.portrait) #bmsg {
 }
 body.portrait #bmsg {
   top: calc(var(--sy) + var(--sh) * 0.34);
+}
+
+/* ───── 세로 화면 전투 (확대): 무대 아래로 일행 체력 칸 → 빛 · 자동 → 명령을 차례로 쌓음 ───── */
+body.portrait.bzoom #battle {
+  top: calc(var(--sy) + var(--sh) + 8px);
+  bottom: calc(var(--sab) + 6px);
+  left: calc(6px + var(--sal));
+  right: calc(6px + var(--sar));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+body.portrait.bzoom #battle.hidden {
+  display: none;
+}
+body.portrait.bzoom #bparty,
+body.portrait.bzoom #btop,
+body.portrait.bzoom #bcmd {
+  position: relative;
+  top: auto;
+  bottom: auto;
+  left: auto;
+  right: auto;
+  transform: none;
+  width: auto;
+  max-height: none;
+  flex: 0 0 auto;
+}
+body.portrait.bzoom #bparty {
+  order: 1;
+  overflow: visible;
+}
+body.portrait.bzoom #btop {
+  order: 2;
+}
+/* 명령은 남은 높이 안에서 (기술 설명이 길면 그 안에서 굴림) */
+body.portrait.bzoom #bcmd {
+  order: 3;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+/* 차례 표시 · 전투 메시지는 무대 위에 그대로 (보이는 무대 기준) */
+body.portrait.bzoom #timeline {
+  top: calc(var(--sy) + 4px);
 }

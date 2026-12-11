@@ -893,6 +893,9 @@ export default `
 @if !varek_yield
   바렉/울음: …리네. 리네, 미안하다.
   @hide varek
+@sfx whoosh
+@shake 3 0.8
+회색이 계단을 타고 순식간에 불의 방까지 차오른다. 잿빛 물결 속에서 형체들이 몸을 일으킨다.
 @battle flood
 @dark reset
 @if p_bran
