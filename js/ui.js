@@ -63,6 +63,15 @@ export class UI {
       else if (a === 'menu') this.g.openMenu();
       this.syncCtl();
     });
+    // 선택지 창의 '기록' · '☰' (대화창의 단추와 같은 자리)
+    $('#cctl').addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.a === 'log') {
+        sfx('click');
+        this.openBacklog();
+      } else this.g.openMenu();
+    });
     $('#btnMenu').addEventListener('click', () => {
       sfx('click');
       this.g.openMenu();
@@ -282,6 +291,8 @@ export class UI {
     list.innerHTML = '';
     $('#cprompt').textContent = n.prompt || '';
     const box = $('#choices');
+    // 선택지 창이 대화창 자리를 대신함 (다음 대사가 나오면 대화창이 다시 뜸)
+    this.hideDialog();
     box.classList.remove('hidden');
     $('#ctimer').classList.toggle('on', !!n.timed);
     const stats = this.g.meta.choiceStats;
@@ -299,11 +310,14 @@ export class UI {
       }
       list.append(b);
     });
-    // 제자리(세로: 무대 위 빈자리, 가로: 대화창 위)에 다 들어가지 않으면 더 넓게 펼침
+    // 세로 화면: 무대 아래에 다 들어가지 않으면 화면 아래 끝에 붙여 위로 펼침 (.over)
     // (나타나는 움직임의 transform 은 빼고 재려고 offsetHeight 로 계산)
     box.classList.remove('over');
-    const bs = getComputedStyle(box), kids = [...box.children].filter((c) => c.offsetHeight > 0);
-    const need = kids.reduce((a, c) => a + c.offsetHeight, 0) + (parseFloat(bs.rowGap) || 0) * Math.max(0, kids.length - 1);
+    list.scrollTop = 0;
+    const bs = getComputedStyle(box), ls = getComputedStyle(list);
+    const optH = [...list.children].reduce((a, c) => a + c.offsetHeight, 0) + (parseFloat(ls.rowGap) || 0) * Math.max(0, list.children.length - 1);
+    const fixed = [$('#cprompt'), $('#ctimer')].filter((c) => c.offsetHeight > 0);
+    const need = fixed.reduce((a, c) => a + c.offsetHeight, 0) + optH + parseFloat(ls.paddingTop) + parseFloat(ls.paddingBottom) + (parseFloat(bs.rowGap) || 0) * fixed.length + parseFloat(bs.paddingTop) + parseFloat(bs.paddingBottom) + parseFloat(bs.borderTopWidth) + parseFloat(bs.borderBottomWidth);
     if (need > parseFloat(bs.maxHeight) + 1) box.classList.add('over');
     sfx('choice');
     return new Promise((res) => {
