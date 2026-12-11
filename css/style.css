@@ -320,62 +320,35 @@ button {
 }
 
 /* ───── 선택지 ───── */
-/* 선택지 창: 대화창과 같은 자리 · 같은 모양으로 대화창을 대신함
-   가로 화면은 아래 끝을 대화창에 맞추고 위로 자람 */
+/* 가로 화면: 대화창은 그대로 두고, 그 위 무대 가운데에 선택지를 띄움 */
 #choices {
   position: fixed;
-  left: calc(var(--sx) + var(--sw) * 0.02);
-  width: calc(var(--sw) * 0.96);
-  bottom: calc(100vh - var(--sy) - var(--sh) + var(--sh) * 0.025);
-  max-height: calc(var(--sh) * 0.975 - var(--sat) - 2em);
+  left: calc(var(--sx) + var(--sw) * 0.15);
+  width: calc(var(--sw) * 0.7);
+  bottom: calc(100vh - var(--sy) - var(--sh) + var(--sh) * 0.3);
+  max-height: calc(var(--sh) * 0.7 - var(--sat) - 0.8em);
   display: flex;
   flex-direction: column;
-  gap: 0.5em;
-  background: rgba(14, 12, 22, 0.9);
-  border: 2px solid var(--line);
-  box-shadow: 0 0 0 2px #000, inset 0 0 30px rgba(0, 0, 0, 0.5);
-  padding: 0.8em 0.9em 0.8em;
-  font-size: 0.92em;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
+  gap: 0.45em;
   pointer-events: auto;
   z-index: 5;
 }
-/* 가로 화면은 무대를 덜 가리게 선택지를 조금 촘촘히 */
-body:not(.portrait) #choices .opt {
-  padding: 0.45em 0.8em;
-}
-/* 대화창의 이름표 자리에 '선택' */
-#choices::before {
-  content: '선택';
-  position: absolute;
-  top: -1.05em;
-  left: 0.8em;
-  background: #1a1420;
-  border: 1px solid var(--line);
-  color: var(--amber);
-  padding: 0.1em 0.7em;
-  font-weight: bold;
-  font-size: 0.95em;
-}
-#cctl {
-  position: absolute;
-  right: 0.5em;
-  top: -1.3em;
-  display: flex;
-  gap: 4px;
-}
-#cctl button {
-  font-size: 0.68em;
-  background: #1a1420;
-  border: 1px solid var(--line);
-  color: var(--dim);
-  padding: 0.15em 0.6em;
-}
 #cprompt {
+  text-align: center;
   color: var(--gold);
-  line-height: 1.5;
-  padding: 0.1em 0.2em 0;
+  text-shadow: 0 1px 0 #000, 0 0 8px #000;
+  font-size: 0.9em;
+}
+/* 가로 화면에서 선택지가 많아 제자리에 다 들어가지 않을 때: 대화창 위로 겹쳐 펼침 */
+#choices.over {
+  bottom: calc(100vh - var(--sy) - var(--sh) + 6px);
+  max-height: calc(var(--sh) - var(--sat) - 12px);
+  background: rgba(5, 4, 10, 0.86);
+  box-shadow: 0 0 0 6px rgba(5, 4, 10, 0.86);
+}
+/* 선택지 창의 '기록' · '☰' 와 '선택' 이름표는 세로 화면에서만 (가로는 대화창 단추가 그대로 보임) */
+#cctl {
+  display: none;
 }
 #cprompt:empty {
   display: none;
@@ -1145,20 +1118,61 @@ body.portrait #portrait {
 body.portrait #dbox {
   min-height: 8em;
 }
-/* 세로 화면: 대화창처럼 무대 바로 아래에서 시작 */
+/* 세로 화면: 선택지 창이 대화창 자리 · 대화창 모양으로 대화창을 대신함 (무대 바로 아래에서 시작) */
 body.portrait #choices {
   bottom: auto;
   top: calc(var(--sy) + var(--sh) + 1.4em);
   left: calc(8px + var(--sal));
   width: calc(100vw - 16px - var(--sal) - var(--sar));
   max-height: calc(100vh - var(--sy) - var(--sh) - 1.4em - var(--sab) - 10px);
+  gap: 0.5em;
+  background: rgba(14, 12, 22, 0.9);
+  border: 2px solid var(--line);
+  box-shadow: 0 0 0 2px #000, inset 0 0 30px rgba(0, 0, 0, 0.5);
+  padding: 0.8em 0.9em 0.8em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+/* 대화창의 이름표 자리에 '선택' */
+body.portrait #choices::before {
+  content: '선택';
+  position: absolute;
+  top: -1.05em;
+  left: 0.8em;
+  background: #1a1420;
+  border: 1px solid var(--line);
+  color: var(--amber);
+  padding: 0.1em 0.7em;
+  font-weight: bold;
+  font-size: 0.95em;
+}
+body.portrait #cctl {
+  position: absolute;
+  right: 0.5em;
+  top: -1.3em;
+  display: flex;
+  gap: 4px;
+}
+body.portrait #cctl button {
+  font-size: 0.68em;
+  background: #1a1420;
+  border: 1px solid var(--line);
+  color: var(--dim);
+  padding: 0.15em 0.6em;
+}
+body.portrait #cprompt {
+  text-align: left;
+  text-shadow: none;
   font-size: 1em;
+  line-height: 1.5;
+  padding: 0.1em 0.2em 0;
 }
 /* 선택지가 많아 무대 아래에 다 들어가지 않으면: 화면 아래 끝에 붙여 무대 쪽으로 자람 */
 body.portrait #choices.over {
   top: auto;
   bottom: calc(var(--sab) + 10px);
   max-height: calc(100vh - var(--sat) - var(--sab) - 2em - 10px);
+  box-shadow: 0 0 0 2px #000, inset 0 0 30px rgba(0, 0, 0, 0.5);
 }
 body.portrait #walkpad {
   top: auto;

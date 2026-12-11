@@ -108,6 +108,8 @@ export class UI {
     R.setProperty('--ipx', Math.max(1, Math.round((fs * scale) / 8)) + 'px'); // 도트 아이콘 한 칸 크기
     document.body.classList.toggle('portrait', portrait);
     this.isPortrait = portrait;
+    // 선택지가 떠 있는 동안 화면을 돌리면 대화창도 그 방향에 맞게 (세로: 감춤, 가로: 보임)
+    if (this.choice && this.choiceDlg) this.dlg.classList.toggle('hidden', portrait);
     this.stageRect = { x: sx, y: sy, w: sw, h: sh };
   }
   // 무대 좌표(480×270) → 화면 좌표
@@ -291,8 +293,10 @@ export class UI {
     list.innerHTML = '';
     $('#cprompt').textContent = n.prompt || '';
     const box = $('#choices');
-    // 선택지 창이 대화창 자리를 대신함 (다음 대사가 나오면 대화창이 다시 뜸)
-    this.hideDialog();
+    // 세로 화면: 선택지 창이 대화창 자리를 대신함 (다음 대사가 나오면 대화창이 다시 뜸)
+    // 가로 화면: 대화창은 그대로 두고 그 위에 선택지를 띄움
+    this.choiceDlg = !this.dlg.classList.contains('hidden');
+    if (this.isPortrait) this.hideDialog();
     box.classList.remove('hidden');
     $('#ctimer').classList.toggle('on', !!n.timed);
     const stats = this.g.meta.choiceStats;
