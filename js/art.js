@@ -372,6 +372,24 @@ const SHAIR = {
 };
 
 const sprCache = new Map();
+// 그림의 맨 위(머리 · 무기 끝)가 발에서 몇 칸 위인지 (그림마다 한 번만 잼)
+const topCache = new WeakMap();
+export function spriteTop(s) {
+  let v = topCache.get(s);
+  if (v == null) {
+    v = 40;
+    const c = s.c, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    find: for (let y = 0; y < c.height; y++)
+      for (let x = 0; x < c.width; x++)
+        if (d[(y * c.width + x) * 4 + 3] > 20) {
+          v = s.foot - y;
+          break find;
+        }
+    topCache.set(s, v);
+  }
+  return v;
+}
+
 export function sprite(lookId, pose = 'idle0') {
   const key = lookId + ':' + pose;
   let s = sprCache.get(key);

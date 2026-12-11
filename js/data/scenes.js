@@ -82,6 +82,12 @@ export const SCENES = {
       { id: 'w_bran', kind: 'npc', look: 'bran', x: 820, face: -1, run: 'w_bran', label: '브란' },
       { id: 'w_exit', kind: 'exit', x: 985, label: '숲 깊은 곳', run: 'w_exit', dir: 1 },
     ],
+    // 마차 옆 시신 → 묻어 주면 칼을 꽂은 흙무덤, 약초는 캐면 사라짐
+    condProps: [
+      { t: 'corpse', x: 434, dir: 1, when: '!cart_done' },
+      { t: 'mound', x: 434, when: 'cart_done' },
+      { t: 'herb', x: 646, when: '!w_herb_taken' },
+    ],
   },
   wood_ruin: {
     id: 'wood_ruin', name: '느릅골 — 버려진 마을', width: 720, theme: 'forest', time: 'ashday', dead: true, weather: 'ash', dark: 0.18, music: 'wood', amb: 'wind', fogA: 0.35,

@@ -1284,6 +1284,15 @@ body.portrait #choices.over {
   max-height: calc(100vh - var(--sat) - var(--sab) - 2em - 10px);
   box-shadow: 0 0 0 2px #000, inset 0 0 30px rgba(0, 0, 0, 0.5);
 }
+/* 세로 화면: 목표 문구는 무대 바로 위 빈 곳에 (좁은 무대에서 장소 이름 · 알림과 겹치지 않게) */
+body.portrait #counter {
+  top: auto;
+  bottom: 8px;
+  width: max-content;
+  max-width: calc(100vw - 20px - var(--sal) - var(--sar));
+  text-align: center;
+  line-height: 1.4;
+}
 body.portrait #walkpad {
   top: auto;
   bottom: calc(var(--sab) + 14px);

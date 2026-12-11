@@ -1,6 +1,6 @@
 // 무대: 배경 레이어 · 인물 · 입자 · 조명 · 화면 효과를 그립니다.
-import { W, H, GROUND, buildScene, drawDyn } from './bg.js';
-import { sprite, monster, ghostSprite } from './art.js';
+import { W, H, GROUND, buildScene, drawDyn, drawProp } from './bg.js';
+import { sprite, monster, ghostSprite, spriteTop } from './art.js';
 import { makeCanvas, rgba, clamp, lerp, rand } from './util.js';
 import { iconCanvas } from './icons.js';
 
@@ -251,7 +251,8 @@ export class Stage {
       g.drawImage(s.c, -s.ax, y - s.foot - (a.kind === 'ghost' ? Math.round(Math.sin(this.t * 2 + a.bob) * 2) : 0));
     } else g.drawImage(s.c, x - s.ax, y - s.foot - (a.kind === 'ghost' ? Math.round(Math.sin(this.t * 2 + a.bob) * 2) : 0));
     g.restore();
-    if (a.bubble) this.drawBubble(g, x, y - (s.foot - 6) - 6, a.bubble.kind);
+    // 말풍선은 그림의 실제 머리 위에 (아이 · 무릎 꿇은 사람도 허공에 뜨지 않게)
+    if (a.bubble) this.drawBubble(g, x, y - spriteTop(s) - 2, a.bubble.kind);
     // 등불 빛
     if (s.meta && s.meta.light && a.light !== false) {
       const lx = a.face < 0 ? x + (s.ax - s.meta.light[0]) : x - s.ax + s.meta.light[0];
@@ -294,6 +295,8 @@ export class Stage {
     const camX = Math.round(this.camX);
     for (const l of B.layers) g.drawImage(l.c, -Math.round(camX * l.f), 0);
     drawDyn(g, B, camX, this.t, S);
+    // 이야기 상태에 따라 바뀌는 소품 (시신 → 무덤 등)
+    for (const p of S.condProps || []) if (!p.when || (this.propCond && this.propCond(p.when))) drawProp(g, p, camX);
     // 인물 (뒤 → 앞)
     const list = [...this.actors.values()].sort((a, b) => (a.z || 0) - (b.z || 0) || a.y - b.y);
     for (const a of list) this.drawActor(g, a, camX);

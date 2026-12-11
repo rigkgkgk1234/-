@@ -443,6 +443,43 @@ const PROPS = {
       ridgeMini(g, x, y, w, h);
     }
   },
+  // 엎어진 시신 (푸른 망토의 기사) — 머리가 p.dir 쪽
+  corpse(g, R, p, L, base) {
+    const d = p.dir || -1, x = p.x;
+    const at = (dx, y, w, h, c) => box(g, d < 0 ? x + dx : x - dx - w, y, w, h, c);
+    at(9, base - 3, 5, 3, '#2a2420'); // 장화
+    at(4, base - 4, 6, 4, '#6a6a76'); // 다리 · 갑옷
+    at(-7, base - 6, 13, 6, '#2e4878'); // 푸른 망토
+    at(-7, base - 6, 13, 1, '#4a6aa8');
+    at(-3, base - 2, 6, 2, '#1e3058');
+    at(-11, base - 5, 4, 4, '#4a3a2a'); // 머리
+    at(-12, base - 2, 3, 2, '#c8a080'); // 손
+    at(-6, base - 1, 18, 1, '#1a1418'); // 그림자
+    for (let i = 0; i < 6; i++) px(g, x - 10 + Math.floor(R() * 22), base - 6 + Math.floor(R() * 3), '#8a8690'); // 쌓인 재
+  },
+  // 흙무덤 위에 꽂은 칼
+  mound(g, R, p, L, base) {
+    const x = p.x;
+    disc(g, x, base - 1, 12, '#3e342c', 4);
+    disc(g, x, base - 2, 9, '#4e4236', 3);
+    box(g, x - 6, base - 4, 12, 1, '#5e5040');
+    box(g, x, base - 24, 1, 20, '#c8c8d4'); // 칼날
+    box(g, x + 1, base - 24, 1, 20, '#8a8a96');
+    box(g, x - 3, base - 25, 8, 2, '#a08a50'); // 칼코
+    box(g, x, base - 30, 2, 5, '#4a3424'); // 손잡이
+    box(g, x - 1, base - 31, 4, 2, '#a08a50');
+    box(g, x - 4, base - 21, 10, 3, '#2e4878'); // 칼에 걸친 망토 자락
+    box(g, x - 4, base - 18, 3, 5, '#2e4878');
+  },
+  // 재 속의 은빛 약초
+  herb(g, R, p, L, base) {
+    const x = p.x;
+    for (const [dx, h] of [[-4, 5], [-2, 7], [0, 9], [2, 6], [4, 5]]) {
+      box(g, x + dx, base - h, 1, h, '#5a7a6a');
+      box(g, x + dx - 1, base - h, 3, 2, '#c8dce0');
+    }
+    px(g, x, base - 10, '#f0fbff');
+  },
   cart(g, R, p, L, base) {
     box(g, p.x - 22, base - 22, 44, 12, '#5a3e2a');
     box(g, p.x - 22, base - 22, 44, 2, '#6a4e34');
@@ -674,6 +711,15 @@ export function buildScene(S) {
   const built = { layers: out, fronts, lights, dyn: SS.dyn, time: S.time || 'night', T };
   cache.set(S.id, built);
   return built;
+}
+// 조건에 따라 나타나고 사라지는 소품 (매 프레임 무대 위에 바로 그림)
+export function drawProp(g, p, camX) {
+  const f = PROPS[p.t];
+  if (!f) return;
+  g.save();
+  g.translate(-Math.round(camX), 0);
+  f(g, rng(p.t + p.x), p, [], p.base || GROUND);
+  g.restore();
 }
 export function clearSceneCache() {
   cache.clear();

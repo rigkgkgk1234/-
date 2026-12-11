@@ -2,6 +2,7 @@
 import { W, GROUND } from './bg.js';
 import { h, clamp } from './util.js';
 import { sfx } from './audio.js';
+import { sprite, ghostSprite, monster, spriteTop } from './art.js';
 
 const RANGE = 24;
 
@@ -96,16 +97,43 @@ export class Explore {
     });
   }
 
+  // 사물의 지금 자리. 대본이 사람을 옮겼으면(@move) 그 사람을 따라감
+  // (머리 위 표시 · 이름표 · 가까이 있는지 · 눌렀을 때 걸어갈 곳이 모두 이 자리를 씀)
+  ox(o) {
+    const a = this.g.stage.actors.get('o:' + o.id);
+    if (a) return a.x;
+    const v = this.g.state.v['_ox_' + o.id];
+    return typeof v === 'number' ? v : o.x;
+  }
+
+  // 머리 위 표시 · 이름표를 둘 높이 (사람은 그림의 실제 키에 맞춤: 아이 · 무릎 꿇은 사람도 머리 바로 위)
+  topOf(o) {
+    if (o.kind === 'npc' || o.kind === 'ghost' || o.kind === 'mon') {
+      const a = this.g.stage.actors.get('o:' + o.id);
+      const look = a ? a.look : o.look, pose = (a ? a.pose : o.pose) || 'idle0';
+      const s = o.kind === 'mon' ? monster(look, 0) : o.kind === 'ghost' ? ghostSprite(look, pose) : sprite(look, pose);
+      return (a ? a.y : GROUND + (o.dy || 0)) - spriteTop(s);
+    }
+    if (o.kind === 'exit') return GROUND - 40;
+    return GROUND - (o.h || (o.kind === 'spot' ? 36 : 46));
+  }
+
   // 장면의 사람 · 사물 갱신 (조건이 바뀌었을 때)
   refresh() {
-    const st = this.g.stage;
+    const st = this.g.stage, V = this.g.state.v;
     const objs = this.objects();
     const ids = new Set(objs.map((o) => 'o:' + o.id));
     for (const k of [...st.actors.keys()]) if (k.startsWith('o:') && !ids.has(k)) st.removeActor(k);
     for (const o of objs) {
       if (o.kind === 'npc' || o.kind === 'ghost' || o.kind === 'mon') {
         const a = st.actors.get('o:' + o.id);
-        if (!a) st.actor('o:' + o.id, { look: o.look, kind: o.kind === 'npc' ? 'char' : o.kind, x: o.x, face: o.face || -1, y: GROUND + (o.dy || 0), z: 5, alpha: 1, pose: o.pose || null, light: o.light });
+        if (!a) st.actor('o:' + o.id, { look: o.look, kind: o.kind === 'npc' ? 'char' : o.kind, x: this.ox(o), face: o.face || -1, y: GROUND + (o.dy || 0), z: 5, alpha: 1, pose: o.pose || null, light: o.light });
+        else {
+          // 대본이 옮겨 둔 자리를 기억 (저장 · 불러오기, 장면에 다시 들어올 때도 그 자리에)
+          const x = Math.round(a.walking && typeof a.target === 'number' ? a.target : a.x);
+          if (x !== o.x) V['_ox_' + o.id] = x;
+          else delete V['_ox_' + o.id];
+        }
       }
     }
     this.placeFollowers(false);
@@ -118,14 +146,14 @@ export class Explore {
     // 사물을 눌렀으면 그쪽으로 걸어가서 조사
     let best = null, bd = 18;
     for (const o of this.objects()) {
-      const d = Math.abs(o.x - wx);
+      const d = Math.abs(this.ox(o) - wx);
       if (d < bd && o.kind !== 'deco') {
         bd = d;
         best = o;
       }
     }
     if (best) {
-      this.walkTarget = { x: best.x, obj: best };
+      this.walkTarget = { x: this.ox(best), obj: best };
       return;
     }
     this.pointer = { x: e.clientX, t: performance.now() };
@@ -149,7 +177,7 @@ export class Explore {
     P.walking = false;
     this.walkTarget = null;
     this.padDir = 0;
-    P.face = o.x >= P.x ? 1 : -1;
+    P.face = this.ox(o) >= P.x ? 1 : -1;
     const a = st.actors.get('o:' + o.id);
     if (a && o.kind !== 'mon' && !o.noTurn) a.face = P.x >= a.x ? 1 : -1;
     sfx(o.kind === 'exit' ? 'step' : 'tick');
@@ -238,7 +266,7 @@ export class Explore {
     if (!busy)
       for (const o of this.objects()) {
         if (o.kind === 'deco') continue;
-        const d = Math.abs(o.x - P.x);
+        const d = Math.abs(this.ox(o) - P.x);
         if (d < nd) {
           nd = d;
           near = o;
@@ -262,13 +290,14 @@ export class Explore {
       return;
     }
     const o = this.near;
-    const key = o ? o.id + ':' + Math.round(o.x - st.camX) : '';
+    const key = o ? o.id + ':' + Math.round(this.ox(o) - st.camX) : '';
     if (key === this._hsKey) return;
     this._hsKey = key;
     el.innerHTML = '';
     if (!o) return;
-    const top = o.kind === 'exit' ? GROUND - 40 : o.kind === 'spot' ? GROUND - (o.h || 36) : GROUND - (o.h || 46);
-    const [x, y] = this.g.ui.toScreen(o.x - st.camX, top);
+    // 이름표는 어른 키 높이보다 낮아지지 않게 (옆에 선 이안의 머리를 가리지 않도록)
+    const people = o.kind === 'npc' || o.kind === 'ghost' || o.kind === 'mon';
+    const [x, y] = this.g.ui.toScreen(this.ox(o) - st.camX, people ? Math.min(this.topOf(o), GROUND - 46) : this.topOf(o));
     const verb = this.verbOf(o);
     const b = h('button', { class: 'hs', html: `<b>${verb}</b>${o.label || ''}` });
     b.style.left = x + 'px';
@@ -350,7 +379,7 @@ export class Explore {
     for (const o of this.objects()) {
       if (o.kind === 'deco' || o.kind === 'exit') {
         if (o.kind === 'exit') {
-          const x = Math.round(o.x - st.camX);
+          const x = Math.round(this.ox(o) - st.camX);
           const a = 0.5 + Math.sin(t * 4) * 0.3;
           g.globalAlpha = a;
           g.fillStyle = '#f0b860';
@@ -362,8 +391,14 @@ export class Explore {
         continue;
       }
       if (this.g.state.v['seen_' + o.id] && !o.always) continue;
-      const x = Math.round(o.x - st.camX);
-      const y = GROUND - (o.kind === 'spot' ? (o.h || 30) : (o.h || 46)) - 6 + Math.round(Math.sin(t * 3 + o.x) * 2);
+      // 사람 표시는 그 사람이 보일 때만 (대본이 잠깐 숨긴 사이 허공에 뜨지 않게)
+      if (o.kind === 'npc' || o.kind === 'ghost' || o.kind === 'mon') {
+        const a = st.actors.get('o:' + o.id);
+        if (!a || a.visible === false || a.alpha < 0.3) continue;
+      }
+      const x = Math.round(this.ox(o) - st.camX);
+      const people = o.kind === 'npc' || o.kind === 'ghost' || o.kind === 'mon';
+      const y = Math.round(people ? this.topOf(o) - 10 : GROUND - (o.h || 30) - 6) + Math.round(Math.sin(t * 3 + o.x) * 2);
       g.fillStyle = '#100c16';
       g.fillRect(x - 2, y - 1, 5, 7);
       g.fillStyle = o.kind === 'spot' ? '#9ac0ff' : '#f0b860';
