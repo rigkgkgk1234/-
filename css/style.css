@@ -54,6 +54,9 @@ body {
   font-size: var(--fs);
   overscroll-behavior: none;
   touch-action: none;
+  /* 한글 낱말이 줄 끝에서 중간에 끊기지 않게 (기록 · 쪽지 · 설명 · 알림 등 모든 글) */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 button {
   font-family: inherit;
@@ -271,6 +274,16 @@ button {
   white-space: pre-wrap;
   word-break: keep-all;
   overflow-wrap: anywhere;
+}
+/* 문장 덩어리: 줄 끝 남은 자리에 다 들어가지 않으면 통째로 다음 줄로 */
+#dtext .sn {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+}
+/* 아직 찍히지 않은 글자: 자리만 차지 (찍히는 동안 낱말이 다음 줄로 튀지 않게) */
+#dtext .yet {
+  visibility: hidden;
 }
 #dtext.nar {
   color: #d8d0e0;

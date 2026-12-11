@@ -13,6 +13,58 @@ export function josa(word, a, b) {
 }
 
 const SPEEDS = [28, 50, 90, 9999];
+
+// 대사 HTML: 문장마다 하나의 덩어리(.sn, inline-block)로 감쌈
+//  → 줄 끝에 남은 자리에 다 들어가지 않는 문장은 중간에서 끊기지 않고 통째로 다음 줄에서 시작
+//  (한 줄보다 긴 문장만 그 안에서 낱말 단위로 줄을 바꿈)
+// n: 지금까지 찍힌 글자 수. 아직 안 찍힌 글자도 자리는 차지하게(.yet = 보이지 않음) 넣어서,
+//    글자가 찍히는 동안 낱말이 줄 끝에서 다음 줄로 튀지 않음
+const SENT_END = '.!?…~', SENT_CLOSE = '\'"’”)」』]';
+export function dialogHTML(text, n = Infinity) {
+  // '*강조*' 표시를 뺀 글자들과 각 글자의 강조 여부
+  const cs = [];
+  let em = false;
+  for (const c of text) {
+    if (c === '*') em = !em;
+    else cs.push([c, em]);
+  }
+  // 문장 경계: 마침표류(+닫는 따옴표 · 괄호) 다음의 띄어쓰기
+  const parts = [];
+  let st = 0;
+  for (let i = 0; i < cs.length; i++) {
+    if (!SENT_END.includes(cs[i][0])) continue;
+    let j = i + 1;
+    while (j < cs.length && SENT_END.includes(cs[j][0])) j++;
+    while (j < cs.length && SENT_CLOSE.includes(cs[j][0])) j++;
+    if (j >= cs.length || !/\s/.test(cs[j][0])) {
+      i = j - 1;
+      continue;
+    }
+    let k = j;
+    while (k < cs.length && /\s/.test(cs[k][0])) k++;
+    parts.push([st, j, k]);
+    st = k;
+    i = k - 1;
+  }
+  if (st < cs.length) parts.push([st, cs.length, cs.length]);
+  const run = (a, b) => {
+    // 같은 (강조, 찍힘) 묶음끼리 이어 붙임
+    let out = '';
+    for (let i = a; i < b; ) {
+      const e = cs[i][1], shown = i < n;
+      let j = i, s = '';
+      while (j < b && cs[j][1] === e && j < n === shown) s += esc(cs[j++][0]);
+      if (e) s = '<em>' + s + '</em>';
+      out += shown ? s : '<span class="yet">' + s + '</span>';
+      i = j;
+    }
+    return out;
+  };
+  let html = '';
+  for (const [a, b, c] of parts) html += '<span class="sn">' + run(a, b) + '</span>' + run(b, c);
+  return iconTokens(html);
+}
+
 const VOICE = { ian: 0.85, mira: 1.3, mira0: 1.3, bran: 0.7, serin: 1.1, corwin: 1.0, eda: 1.15, godwin: 0.75, tobi: 1.5, petro: 0.9, ilsa: 1.05, fin: 1.45, kas: 0.8, varek: 0.65, ela: 1.25, oren: 0.7 };
 
 export class UI {
@@ -165,9 +217,9 @@ export class UI {
     const read = this.g.meta.read.has(n.id);
     this.g.meta.markRead(n.id);
     const plain = text.replace(/\*/g, '');
-    this.typing = { full: text, plain, n: 0, speed: SPEEDS[S.textSpeed], pauseT: 0, voice: VOICE[info.look] || 1, blipT: 0 };
+    this.typing = { full: text, plain, n: 0, shown: -1, speed: SPEEDS[S.textSpeed], pauseT: 0, voice: VOICE[info.look] || 1, blipT: 0 };
     this.dnext.classList.remove('on');
-    this.dtext.innerHTML = '';
+    this.renderTyping();
     const canSkip = this.skip && (read || S.skipUnread);
     if (this.skip && !canSkip) {
       this.skip = false;
@@ -176,13 +228,13 @@ export class UI {
       this.toast({ type: 'text', text: '처음 보는 대사라서 빨리 넘기기를 멈췄습니다. 설정에서 바꿀 수 있어요.' });
     }
     return new Promise((res) => {
-      this.wait = { res, t: 0, canSkip };
+      this.wait = { res, t: 0, read };
       if (canSkip || this.typing.speed > 1000) this.finishTyping();
     });
   }
   finishTyping() {
     if (!this.typing) return;
-    this.dtext.innerHTML = this.formatText(this.typing.full);
+    this.dtext.innerHTML = dialogHTML(this.typing.full);
     this.typing = null;
     this.dnext.classList.add('on');
   }
@@ -201,20 +253,11 @@ export class UI {
   }
   renderTyping() {
     const T = this.typing;
-    // 강조 표시를 유지하며 n글자까지 표시
-    let out = '', cnt = 0, em = false;
-    for (const ch of T.full) {
-      if (ch === '*') {
-        out += em ? '</em>' : '<em>';
-        em = !em;
-        continue;
-      }
-      if (cnt >= T.n) break;
-      out += esc(ch);
-      cnt++;
-    }
-    if (em) out += '</em>';
-    this.dtext.innerHTML = out;
+    // n글자까지 보이게 (나머지는 자리만 차지) — 같은 글자 수면 다시 그리지 않음
+    const n = Math.floor(T.n);
+    if (n === T.shown) return;
+    T.shown = n;
+    this.dtext.innerHTML = dialogHTML(T.full, n);
   }
 
   // 불러오기 · 타이틀로 갈 때: 기다리던 대사 · 선택 · 쪽지 · 제목 카드를 모두 끝냄
@@ -248,14 +291,29 @@ export class UI {
     // 메뉴 · 쪽지가 열려 있는 동안에는 자동 진행과 선택 시간 제한을 멈춤
     const paused = this.modalOpen();
     const T = this.typing;
-    if (T) {
+    const S = this.g.meta.settings;
+    // 빨리 넘기기: 대사 도중에 켜도 이미 본 대사면 바로 넘어감 (처음 보는 대사는 설정을 따름)
+    const skipping = this.skip && this.wait && (this.wait.read || S.skipUnread);
+    if (T && !paused && (skipping || this.g.input.ctrl)) this.finishTyping();
+    else if (T && paused) {
+      // 메뉴 · 기록이 열려 있는 동안에는 글자도 멈춤
+    } else if (T) {
       if (T.pauseT > 0) T.pauseT -= dt;
       else {
         const before = Math.floor(T.n);
         T.n += T.speed * dt;
         const now = Math.floor(T.n);
         if (now !== before) {
-          const ch = T.plain[now - 1];
+          // 이번에 찍힌 글자들 가운데 마침표 · 쉼표가 있으면 그 자리에서 멈춤
+          let ch = T.plain[now - 1];
+          for (let i = before; i < now && i < T.plain.length; i++) {
+            const c = T.plain[i];
+            if ('.!?…'.includes(c) || c === ',') {
+              T.n = i + 1;
+              ch = c;
+              break;
+            }
+          }
           if ('.!?…'.includes(ch)) T.pauseT = 0.16;
           else if (ch === ',') T.pauseT = 0.07;
           T.blipT -= now - before;
@@ -269,8 +327,7 @@ export class UI {
       }
     } else if (this.wait && !paused) {
       this.wait.t += dt;
-      const S = this.g.meta.settings;
-      if (this.wait.canSkip && this.skip && this.wait.t > 0.04) this.advance();
+      if (skipping && this.wait.t > 0.04) this.advance();
       else if (this.auto && this.wait.t > S.autoDelay + (this.backlog.at(-1)?.text.length || 0) * 0.035) this.advance();
       else if (this.g.input.ctrl && this.wait.t > 0.05) this.advance();
     }

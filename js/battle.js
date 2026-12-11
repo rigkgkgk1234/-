@@ -61,14 +61,17 @@ export class BattleView {
     const exploring = G.explore.active;
     G.explore.active = false;
     const tok = this.token;
-    let res;
+    let res, tries = 0;
     for (;;) {
-      res = await this.fight(id, def);
+      res = await this.fight(id, def, tries);
       if (tok !== this.token) return 'cancelled';
       if (res === 'win' || (res === 'lose' && def.losable)) break;
-      const c = await this.gameOver();
+      const c = await this.gameOver(tries);
       if (tok !== this.token) return 'cancelled';
-      if (c === 'retry') continue;
+      if (c === 'retry') {
+        tries++;
+        continue;
+      }
       res = 'gameover';
       break;
     }
@@ -89,13 +92,14 @@ export class BattleView {
     return res;
   }
 
-  async gameOver() {
+  async gameOver(tries = 0) {
     const G = this.g;
     sfx('defeat');
     const S = G.meta.settings;
     return new Promise((res) => {
       const body = h('div', {},
         h('p', { style: { lineHeight: '1.7', marginTop: 0 }, text: '등불이 꺼져 간다… 하지만 아직 끝이 아니다.' }),
+        tries < 3 ? h('p', { style: { fontSize: '0.8em', color: 'var(--dim)', marginTop: 0 }, text: '다시 싸울 때마다 적의 공격이 조금씩 약해집니다.' }) : '',
         h('button', { class: 'btn', text: '다시 싸우기', onclick: () => (M.done(), res('retry')) }),
         S.diff !== 'story' ? h('button', { class: 'btn', text: '난이도를 낮추고 다시 싸우기', onclick: () => {
           S.diff = S.diff === 'hard' ? 'normal' : 'story';
@@ -111,7 +115,7 @@ export class BattleView {
   }
 
   // ───── 전투 한 판 ─────
-  async fight(id, def) {
+  async fight(id, def, tries = 0) {
     const G = this.g, S = G.state, st = G.stage, ui = G.ui;
     const tok = this.token;
     const gone = () => tok !== this.token;
@@ -122,7 +126,7 @@ export class BattleView {
     const party = (def.party || S.party).filter((p) => HEROES[p]);
     const B = (this.B = new Battle(def, {
       party, chapter: S.chapter, diff: G.meta.settings.diff, items: S.items, skills: S.skills,
-      charm: (S.items.charm || 0) > 0, miraWeak: !!S.get('mira_weak'), names: S.names.length, looks: S.look,
+      charm: (S.items.charm || 0) > 0, miraWeak: !!S.get('mira_weak'), names: S.names.length, looks: S.look, assist: tries,
     }));
     this.def = def;
     this.id = id;
@@ -663,9 +667,9 @@ export class BattleView {
     for (const [i, [spk, text]] of lines.entries()) {
       if (tok !== this.token) return;
       const m = spk.match(/^([^@/]+)(?:@([a-z_0-9]+))?(?:\/(.+))?$/);
-      // 이 전투에 없는 동료의 대사는 건너뜀
+      // 이 전투에 없는 동료의 대사는 건너뜀 (브란 · 세린처럼 적으로 나와 있으면 그대로 말함)
       const pid = SPEAKERS[m[1]];
-      if (pid && HEROES[pid] && this.B && !this.B.units.some((u) => u.side === 'p' && u.id === pid)) continue;
+      if (pid && HEROES[pid] && this.B && !this.B.units.some((u) => (u.side === 'p' ? u.id : u.look) === pid)) continue;
       await ui.say({ t: 'say', who: m[1], look: m[2], expr: m[3], text, id: `bt:${this.id}:${spk}:${i}:${text.length}` });
     }
     ui.hideDialog();

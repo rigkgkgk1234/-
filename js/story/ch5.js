@@ -87,6 +87,7 @@ export default `
 @checkpoint
 @scene lower 0
 @actor ian 60 1 light=off
+@actor mira 30 1
 @music tension
 왕도의 아랫마을에는 성벽 그늘을 따라 집들이 다닥다닥 붙어 있다. 대등이 가장 밝게 보이고, 재가 가장 먼저 내리는 곳이다.
 @if host_bran
@@ -364,6 +365,7 @@ export default `
 @else
   빵집 다락에는 밀가루 냄새와 화덕의 온기가 가득하다. 여주인은 아무것도 묻지 않았다.
 @if p_bran && bran_state!='ally'
+  @actor bran 400 -1
   브란/진지: 나는 화덕 옆에 있겠다. …할 말이 있으면 와라.
 이안/생각: 마지막 밤이다. 내일이 지나면 어떻게든 끝이 난다.
 @counter 마지막 밤

@@ -32,6 +32,8 @@ export default `
 
 == ch3_revenge
 @music tension
+@actor areb1 452 -1 look=rebel fade=in
+@actor areb2 474 -1 look=archer fade=in
 바위 뒤에서 붉은 천을 두른 자들이 일어선다. 재의 손이다.
 반란군/분노: 저놈이다! 저놈이 틀림없어!
 @if serin_fate=='dead'
@@ -40,6 +42,8 @@ export default `
   반란군/분노: 세린을 초소에 팔아넘긴 놈이다! 기사단의 개 같으니!
 @battle ash_revenge
 반란군/분노: 크윽… 카스 님께 알려라! 이 원수는 반드시 갚는다!
+@hide areb1 wait=no
+@hide areb2
 남은 반란군들이 눈보라 속으로 흩어진다.
 @set kas_hostile
 @goto ch3_storm
@@ -57,6 +61,12 @@ export default `
 @checkpoint
 @scene abbey 0
 @actor ian 60 1 light=off
+@actor mira 30 1
+@actor bran 100 1
+@if p_serin
+  @actor serin 128 1
+@if p_corwin
+  @actor corwin 150 1
 @music night
 무너진 수도원은 지붕 한쪽이 내려앉아 눈이 들이친다. 그래도 바람은 막아 준다.
 긴 회랑에 서가와 성상들이 줄지어 서 있다. 오랫동안 아무도 오지 않은 곳이다.

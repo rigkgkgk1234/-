@@ -48,6 +48,8 @@ export class Battle {
     const lvl = LVL[ch] + (o.lvlBonus || 0);
     for (const id of o.party) this.addHero(id, lvl);
     this.eAtk = ENEMY_ATK[ch] * this.D.atk * (def.party ? 1 : atkByParty(this.party().length));
+    // 같은 전투에서 질 때마다 적의 공격이 조금씩 약해짐 (막힌 곳에서 끝없이 되풀이하지 않게, 최대 30%)
+    if (o.assist) this.eAtk *= Math.max(0.7, 1 - 0.1 * o.assist);
     this.eHp = ENEMY_HP[ch] * this.D.hp * (def.party ? 1 : hpByParty(this.party().length));
     // 이름 부르기: 기억한 이름이 많을수록 회색이 약해진다
     this.names = o.names || 0;

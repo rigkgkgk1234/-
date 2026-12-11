@@ -312,6 +312,11 @@ export default `
 == ch1_camp
 @checkpoint
 @scene camp 20
+@actor corwin 140 1 pose=kneel
+@actor mira 222 1 pose=kneel
+@actor bran 300 -1
+@if serin_fate=='prisoner'
+  @actor serin 440 -1 pose=kneel
 @music camp
 @set talks_left 2
 @counter 오늘 밤 이야기할 수 있는 사람: {talks_left}
