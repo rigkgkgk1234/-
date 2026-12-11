@@ -1,0 +1,27 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+body{background:#1a1622;color:#ddd;font:12px sans-serif;margin:8px}
+canvas{image-rendering:pixelated;margin:2px;background:#2a2433}
+.row{display:flex;align-items:flex-end;flex-wrap:wrap;margin-bottom:6px}
+</style></head><body><div id="out"></div>
+<script type="module">
+// 개발용: 생성된 초상화 · 스프라이트를 한눈에 확인하는 페이지 (#port / #spr)
+import { portrait, sprite, monster, ghostSprite, POSE_NAMES, MONSTER_KINDS } from '../js/art.js';
+import { LOOKS } from '../js/data/looks.js';
+const out = document.getElementById('out');
+const [mode, only] = (location.hash.slice(1) || 'port').split(':');
+const ids = only ? only.split(',') : Object.keys(LOOKS);
+function add(row, c, s) { const k = document.createElement('canvas'); k.width = c.width*s; k.height=c.height*s; const g=k.getContext('2d'); g.imageSmoothingEnabled=false; g.drawImage(c,0,0,k.width,k.height); row.append(k); }
+if (mode === 'port') {
+  for (const id of ids) { const row = document.createElement('div'); row.className='row'; row.append(id+' ');
+    for (const e of ['neutral','smile','sad','angry','surprised','serious','cry']) add(row, portrait(id,e), 2);
+    out.append(row); }
+} else {
+  for (const id of ids) { const row = document.createElement('div'); row.className='row'; row.append(id+' ');
+    for (const p of POSE_NAMES) add(row, sprite(id,p).c, 4);
+    out.append(row); }
+  const row = document.createElement('div'); row.className='row';
+  for (const k of MONSTER_KINDS) add(row, monster(k,0).c, 2);
+  add(row, ghostSprite('ela','idle0').c, 3);
+  out.append(row);
+}
+</script></body></html>

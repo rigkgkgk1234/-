@@ -1,0 +1,19 @@
+{
+  "name": "ash-names",
+  "version": "1.0.0",
+  "private": true,
+  "description": "재의 이름 - 선택이 운명을 바꾸는 2D 스토리 RPG",
+  "type": "module",
+  "scripts": {
+    "web": "rm -rf www && mkdir www && cp -r index.html manifest.webmanifest sw.js css js fonts icons www/",
+    "check": "node tools/validate.mjs 3000",
+    "balance": "node tools/balance.mjs normal 300"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/app": "^7.0.0",
+    "@capacitor/cli": "^7.0.0",
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/status-bar": "^7.0.0"
+  }
+}

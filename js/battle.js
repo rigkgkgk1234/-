@@ -1,0 +1,898 @@
+// 전투 화면: 무대 연출 + 명령 UI. 규칙은 battle_core.js가 맡습니다.
+import { Battle } from './battle_core.js';
+import { ENCOUNTERS, SKILLS, HEROES } from './data/battle.js';
+import { GROUND } from './bg.js';
+import { monster, portrait } from './art.js';
+import { $, h, esc, makeCanvas, sleep, clamp, lerp } from './util.js';
+import { sfx, playMusic, currentMusic } from './audio.js';
+import { ITEMS } from './state.js';
+import { josa } from './ui.js';
+import { SPEAKERS } from './data/looks.js';
+
+// 화면 x, 높이 보정 (앞줄 → 뒷줄)
+const PSLOTS = [[206, 3], [180, -5], [154, 4], [128, -4], [102, 2]];
+const ESLOTS = [[294, 3], [332, -6], [370, 4], [408, -5], [446, 2]];
+const HUGE_X = 384;
+
+const TUT = {
+  basic: ['전투의 기본', '위쪽 줄은 *행동 순서*입니다. 빠른 쪽이 더 자주 움직입니다.\n\n적의 머리 위 표시는 *다음에 할 행동*입니다. 누구를 노리는지 보고 대비하세요. 빨간 !! 는 강한 공격입니다.\n\n기본 공격은 일행이 함께 쓰는 *빛*을 1 모읍니다. 강한 기술은 빛을 씁니다.\n\n재그림자에게 맞으면 *재*가 쌓입니다. 다섯 칸이 차면 *잠식*되어 큰 피해를 입고 한 차례 쉬게 됩니다.\n\n*방어*는 받는 피해를 절반으로 줄이고 빛을 1 모읍니다.'],
+  mira: ['함께 싸우기', '미라의 *등불 휘두르기*는 재그림자에게 특히 아픕니다.\n\n*따스한 빛*은 체력을 돌려주고 쌓인 재를 털어냅니다.\n\n이안의 *수호*로 적이 노리는 동료를 대신 막을 수 있습니다.\n\n오른쪽 위 *자동* 단추를 누르면 일행이 알아서 싸웁니다. 전투가 어려우면 설정에서 *이야기 난이도*로 바꿀 수 있습니다.'],
+};
+
+export class BattleView {
+  constructor(game) {
+    this.g = game;
+    this.el = $('#battle');
+    this.tweens = [];
+    this.active = false;
+    this.cmd = null;
+    this.icons = new Map();
+    $('#bauto').addEventListener('click', () => {
+      this.g.autoBattle = !this.g.autoBattle;
+      sfx('click');
+      this.syncAuto();
+      if (this.g.autoBattle && this.cmd) this.cmd.resolve(this.B.auto(this.cmd.u));
+    });
+    $('#stage').addEventListener('pointerdown', (e) => this.stageTap(e));
+    this.overlay = (g, t, camX) => this.drawOverlay(g, t, camX);
+  }
+  syncAuto() {
+    $('#bauto').classList.toggle('on', !!this.g.autoBattle);
+  }
+
+  // ───── 진입 ─────
+  async run(id) {
+    const def = ENCOUNTERS[id];
+    if (!def) {
+      console.warn('없는 전투', id);
+      return 'win';
+    }
+    const G = this.g, st = G.stage;
+    const prevMusic = currentMusic();
+    // 전투 전 무대를 기억했다가 되돌림
+    const saved = {
+      scene: st.scene, camX: st.camX, camFollow: st.camFollow, filter: st.filter, darkAdd: st.darkAdd, darkOverride: st.darkOverride,
+      hidden: new Set(st.hidden), dimmed: new Map(st.dimmed), weather: st.weather,
+      actors: [...st.actors.entries()].map(([k, a]) => [k, { ...a, onArrive: null, bubble: null }]),
+    };
+    const exploring = G.explore.active;
+    G.explore.active = false;
+    let res;
+    for (;;) {
+      res = await this.fight(id, def);
+      if (res === 'win' || (res === 'lose' && def.losable)) break;
+      const c = await this.gameOver();
+      if (c === 'retry') continue;
+      res = 'gameover';
+      break;
+    }
+    if (res !== 'gameover') {
+      await G.ui.fade(true, 400);
+      st.setScene(saved.scene, saved.camX);
+      Object.assign(st, { camFollow: saved.camFollow, filter: saved.filter, darkAdd: saved.darkAdd, darkOverride: saved.darkOverride, weather: saved.weather });
+      st.hidden = saved.hidden;
+      st.dimmed = saved.dimmed;
+      st.actors = new Map(saved.actors);
+      G.explore.active = exploring;
+      if (exploring) G.ui.hud(true);
+      if (prevMusic && def.music !== prevMusic) playMusic(prevMusic);
+      G.ui.fade(false, 400);
+    }
+    return res;
+  }
+
+  async gameOver() {
+    const G = this.g;
+    sfx('defeat');
+    const S = G.meta.settings;
+    return new Promise((res) => {
+      const body = h('div', {},
+        h('p', { style: { lineHeight: '1.7', marginTop: 0 }, text: '등불이 꺼져 간다… 하지만 아직 끝이 아니다.' }),
+        h('button', { class: 'btn', text: '다시 싸우기', onclick: () => (M.done(), res('retry')) }),
+        S.diff !== 'story' ? h('button', { class: 'btn', text: '난이도를 낮추고 다시 싸우기', onclick: () => {
+          S.diff = S.diff === 'hard' ? 'normal' : 'story';
+          G.meta.save();
+          M.done();
+          res('retry');
+        } }) : '',
+        h('button', { class: 'btn', text: '타이틀로', onclick: () => (M.done(), res('title')) })
+      );
+      const M = G.ui.openModal('쓰러졌다', body, { noClose: true });
+    });
+  }
+
+  // ───── 전투 한 판 ─────
+  async fight(id, def) {
+    const G = this.g, S = G.state, st = G.stage, ui = G.ui;
+    await ui.fade(true, 350);
+    ui.hideDialog();
+    ui.hud(false);
+    const party = (def.party || S.party).filter((p) => HEROES[p]);
+    const B = (this.B = new Battle(def, {
+      party, chapter: S.chapter, diff: G.meta.settings.diff, items: S.items, skills: S.skills,
+      charm: (S.items.charm || 0) > 0, miraWeak: !!S.get('mira_weak'), names: S.names.length, looks: S.look,
+    }));
+    this.def = def;
+    this.id = id;
+    st.clearActors();
+    st.setScene(G.sceneDef(def.scene), def.cam || 0);
+    st.camFollow = null;
+    st.camTween = null;
+    this.cam = st.camX;
+    // 일행 배치
+    const P = B.units.filter((u) => u.side === 'p').sort((a, b) => a.row - b.row);
+    P.forEach((u, i) => {
+      const [x, dy] = PSLOTS[i] || PSLOTS[4];
+      u.home = this.cam + x;
+      st.actor('b:' + u.uid, { look: u.look, kind: 'char', x: u.home, y: GROUND + dy, face: 1, z: 10, pose: null, alpha: 1, light: u.id === 'mira' ? undefined : false });
+    });
+    this.slots = [];
+    for (const u of B.units.filter((x) => x.side === 'e')) this.placeEnemy(u, false);
+    if (!st.overlays.includes(this.overlay)) st.overlays.push(this.overlay);
+    this.active = true;
+    this.el.classList.remove('hidden');
+    $('#ui').classList.add('inbattle');
+    $('#walkpad').classList.add('hidden');
+    this.syncAuto();
+    this.renderAll(null);
+    playMusic(def.music || 'battle');
+    await ui.fade(false, 350);
+    sfx('whoosh');
+    // 처음 보는 전투 안내
+    if (def.tutorial && !G.meta.seenTutorial[def.tutorial]) {
+      G.meta.seenTutorial[def.tutorial] = 1;
+      G.meta.save();
+      const [t, txt] = TUT[def.tutorial];
+      await ui.note(t, txt);
+    }
+    await this.play(B.pendingSay.splice(0));
+    let guard = 0;
+    while (!B.outcome && guard++ < 2000) {
+      const { u, ev, skip } = B.nextTurn();
+      await this.play(ev);
+      if (!u || skip || B.outcome) continue;
+      this.renderAll(u);
+      let evs;
+      if (u.side === 'p') {
+        const auto = G.autoBattle || u.channel;
+        const cmd = auto ? (await sleep(u.channel ? 350 : 200), B.auto(u)) : await this.command(u);
+        evs = B.heroAct(u, cmd);
+      } else {
+        await sleep(260);
+        evs = B.enemyAct(u);
+      }
+      await this.play(evs, u);
+    }
+    // 결과
+    this.renderAll(null);
+    const out = B.outcome;
+    if (out === 'win') {
+      sfx('victory');
+      this.msg(def.survive ? '버텨 냈다!' : '승리');
+      for (const u of B.party()) {
+        const a = st.actors.get('b:' + u.uid);
+        if (a) a.pose = 'idle0';
+      }
+      // 쓴 물건 · 잠재운 재그림자 반영
+      for (const [k, n] of Object.entries(B.used)) S.item(k, -n);
+      S.rested += B.rested;
+    } else {
+      this.msg(def.losable ? '…' : '쓰러졌다');
+    }
+    await sleep(out === 'win' ? 1300 : 1100);
+    this.cleanup();
+    return out;
+  }
+
+  cleanup() {
+    const st = this.g.stage;
+    this.active = false;
+    this.cmd = null;
+    this.el.classList.add('hidden');
+    $('#ui').classList.remove('inbattle');
+    st.overlays = st.overlays.filter((o) => o !== this.overlay);
+    $('#bcmd').innerHTML = '';
+    this.msg('');
+    this.g.ui.setCounter('');
+  }
+
+  placeEnemy(u, fadeIn) {
+    const st = this.g.stage;
+    let x, dy;
+    if (u.huge) {
+      x = HUGE_X;
+      dy = 0;
+      u.slot = -1;
+    } else {
+      // 비어 있는 자리 찾기 (거대한 적이 있으면 앞쪽 자리만)
+      const hasHuge = this.B.units.some((e) => e.side === 'e' && e.huge && !e.dead);
+      const order = hasHuge ? [0, 1, 2] : [0, 1, 2, 3, 4];
+      let s = order.find((i) => !this.B.units.some((e) => e !== u && e.side === 'e' && !e.dead && e.slot === i));
+      if (s === undefined) s = order[Math.floor(Math.random() * order.length)];
+      u.slot = s;
+      [x, dy] = ESLOTS[s];
+      if (hasHuge) x -= 20 + s * 8;
+    }
+    u.home = this.cam + x;
+    st.actor('b:' + u.uid, {
+      look: u.art || u.look, kind: u.art ? 'mon' : 'char', x: u.home, y: GROUND + dy, face: -1, z: u.huge ? 4 : 8, pose: null,
+      alpha: fadeIn ? 0 : 1, fade: fadeIn ? 2.5 : 0, light: false,
+    });
+  }
+
+  // ───── 명령 고르기 ─────
+  command(u) {
+    return new Promise((resolve) => {
+      this.cmd = { u, resolve: (c) => {
+        this.cmd = null;
+        $('#bcmd').innerHTML = '';
+        this.clearTargets();
+        resolve(c);
+      }, mode: 'menu' };
+      this.menu(u);
+    });
+  }
+  menu(u) {
+    const B = this.B, box = $('#bcmd');
+    this.cmd.mode = 'menu';
+    this.clearTargets();
+    box.innerHTML = '';
+    box.append(h('div', { class: 'who', text: `${u.name}의 차례` }));
+    const add = (label, cost, fn, ok = true) => {
+      const b = h('button', { class: 'sk', disabled: !ok }, h('span', { text: label }), cost ? h('span', { class: 'c' + (cost[0] === '+' ? ' gain' : ''), text: cost }) : '');
+      b.addEventListener('click', () => {
+        sfx('click');
+        fn();
+      });
+      box.append(b);
+    };
+    for (const sk of u.skills) {
+      const S = SKILLS[sk];
+      add(S.name, S.cost ? `빛 ${S.cost}` : S.gain ? `빛 +${S.gain}` : '', () => this.pickTarget(u, sk), B.canUse(u, sk));
+    }
+    add('방어', '빛 +1', () => this.pickTarget(u, 'guard'));
+    const items = B.consumables();
+    if (items.length) add('물건', '', () => this.itemMenu(u));
+  }
+  itemMenu(u) {
+    const B = this.B, box = $('#bcmd');
+    this.cmd.mode = 'items';
+    box.innerHTML = '';
+    box.append(h('div', { class: 'who', text: '물건 — 무엇을 쓸까?' }));
+    for (const k of B.consumables()) {
+      const it = ITEMS[k];
+      const b = h('button', { class: 'sk' }, h('span', { text: it.name }), h('span', { class: 'c', text: '×' + B.items[k] }));
+      b.addEventListener('click', () => {
+        sfx('click');
+        this.pickTarget(u, null, k);
+      });
+      box.append(b);
+    }
+    this.backBtn(u);
+  }
+  backBtn(u) {
+    const b = h('button', { class: 'sk back', text: '← 뒤로' });
+    b.addEventListener('click', () => {
+      sfx('cancel');
+      this.menu(u);
+    });
+    $('#bcmd').append(b);
+  }
+  pickTarget(u, sk, item) {
+    const B = this.B, box = $('#bcmd');
+    const S = sk ? SKILLS[sk] : null;
+    const tgt = S ? S.tgt : ITEMS[item].use === 'ally' ? 'ally' : 'self';
+    const desc = S ? S.desc : ITEMS[item].desc;
+    this.cmd.mode = 'target';
+    box.innerHTML = '';
+    box.append(h('div', { class: 'who', text: S ? S.name : ITEMS[item].name }));
+    box.append(h('div', { class: 'sk desc', html: this.g.ui.formatText(desc) }));
+    const go = (t) => {
+      sfx('confirm');
+      this.cmd.resolve(item ? { item, target: t ? t.uid : null } : { skill: sk, target: t ? t.uid : null });
+    };
+    let list = null;
+    if (tgt === 'enemy') list = B.targetable();
+    else if (tgt === 'ally') list = B.party();
+    if (list) {
+      this.targets = new Map();
+      for (const t of list) {
+        const intent = t.side === 'e' && t.intent ? this.intentText(t) : '';
+        const st = this.statusText(t);
+        const b = h('button', { class: 'sk' }, h('span', { html: `${esc(B.label(t))} <small style="color:var(--dim)">${t.hp}/${t.maxHp}${st ? ' · ' + esc(st) : ''}</small>` }), h('span', { class: 'c', style: { color: 'var(--dim)' }, text: intent }));
+        b.addEventListener('click', () => go(t));
+        box.append(b);
+        this.targets.set(t.uid, () => go(t));
+      }
+      this.markTargets(list);
+    } else {
+      const b = h('button', { class: 'sk', style: { justifyContent: 'center', color: 'var(--amber)' }, text: '사용' });
+      b.addEventListener('click', () => go(null));
+      box.append(b);
+    }
+    this.backBtn(u);
+  }
+  markTargets(list) {
+    this.tgtSet = new Set(list.map((t) => t.uid));
+    this.renderParty();
+  }
+  clearTargets() {
+    this.tgtSet = null;
+    this.targets = null;
+  }
+  stageTap(e) {
+    if (!this.active || !this.cmd || !this.targets || this.g.ui.modalOpen()) return;
+    const [sx, sy] = this.g.ui.toStage(e.clientX, e.clientY);
+    const st = this.g.stage;
+    let best = null, bd = 26;
+    for (const uid of this.targets.keys()) {
+      const a = st.actors.get('b:' + uid);
+      if (!a) continue;
+      const d = Math.abs(a.x - st.camX - sx) + (sy > GROUND + 12 || sy < GROUND - 90 ? 20 : 0);
+      if (d < bd) {
+        bd = d;
+        best = uid;
+      }
+    }
+    if (best) {
+      e.stopPropagation();
+      this.targets.get(best)();
+    }
+  }
+  key(e) {
+    if (!this.active || !this.cmd) return false;
+    const btns = [...document.querySelectorAll('#bcmd button:not(:disabled)')];
+    if (/^[1-9]$/.test(e.key)) {
+      const b = btns.filter((x) => !x.classList.contains('back'))[+e.key - 1];
+      if (b) b.click();
+      return true;
+    }
+    if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'x') {
+      if (this.cmd.mode !== 'menu') {
+        sfx('cancel');
+        this.menu(this.cmd.u);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  intentText(e) {
+    const it = e.intent;
+    if (!it) return '';
+    const A = it.A;
+    const tg = it.target ? ' → ' + it.target.name : '';
+    if (A.kind === 'heavy') return '!! ' + A.name + (A.aoe ? ' (전체)' : tg);
+    if (A.kind === 'aoe') return A.name + ' (전체)';
+    if (A.kind === 'atk') return A.name + tg;
+    return A.name;
+  }
+  statusText(u) {
+    const s = u.st, out = [];
+    if (s.guard) out.push('방어');
+    if (s.protectedBy) out.push('수호받음');
+    if (s.taunt) out.push('도발');
+    if (s.wall) out.push('방패벽');
+    if (s.shield) out.push('장막 ' + s.shield);
+    if (s.evade) out.push('회피');
+    if (s.atkUp) out.push('공격↑');
+    if (s.vuln) out.push('취약');
+    if (s.poison) out.push('독');
+    if (s.stun) out.push('기절');
+    return out.join(' ');
+  }
+
+  // ───── UI 그리기 ─────
+  msg(t) {
+    $('#bmsg').textContent = t || '';
+  }
+  renderAll(cur) {
+    if (cur !== undefined) this.cur = cur;
+    this.renderLight();
+    this.renderParty();
+    this.renderTimeline();
+    const B = this.B, d = this.def;
+    if (d.survive) this.g.ui.setCounter(`버티기 ${Math.min(B.round, d.survive)} / ${d.survive}`);
+    else this.g.ui.setCounter('');
+  }
+  renderLight() {
+    const el = $('#light');
+    let s = '<span style="margin-right:4px">빛</span>';
+    for (let i = 0; i < 10; i++) s += `<i class="${i < this.B.light ? 'on' : ''}"></i>`;
+    el.innerHTML = s;
+  }
+  renderParty() {
+    const B = this.B, box = $('#bparty');
+    if (!B) return;
+    box.innerHTML = '';
+    for (const u of B.units.filter((x) => x.side === 'p').sort((a, b) => a.row - b.row)) {
+      const r = u.hp / u.maxHp;
+      const sh = u.st.shield ? clamp(u.st.shield / u.maxHp, 0, 1) : 0;
+      let ash = '';
+      for (let i = 0; i < u.ashMax; i++) ash += i < u.ash ? '<b class="on">●</b>' : '○';
+      const cls = 'pm' + (this.cur === u ? ' act' : '') + (u.dead ? ' dead' : '') + (this.tgtSet && this.tgtSet.has(u.uid) ? ' tgt' : '');
+      const el = h('div', { class: cls },
+        h('span', { class: 'nm', text: u.name + (u.channel ? ' ✦' : '') }),
+        h('div', { class: 'hp', html: `<i class="${r < 0.3 ? 'low' : ''}" style="width:${r * 100}%"></i>${sh ? `<b style="right:auto;width:${sh * 100}%"></b>` : ''}` }),
+        h('div', { class: 'meta', html: `<span>${u.hp}/${u.maxHp}</span><span class="ash">재 ${ash}</span>${this.statusText(u) ? `<span class="st">${esc(this.statusText(u))}</span>` : ''}` })
+      );
+      if (this.tgtSet && this.tgtSet.has(u.uid)) el.addEventListener('click', () => this.targets && this.targets.get(u.uid)());
+      box.append(el);
+    }
+  }
+  icon(u) {
+    const key = u.side + (u.art || u.look);
+    let c = this.icons.get(key);
+    if (c) return c;
+    let g;
+    [c, g] = makeCanvas(20, 20);
+    g.imageSmoothingEnabled = false;
+    if (u.art) {
+      const m = monster(u.art, 0);
+      const s = u.huge ? 48 : u.big ? 28 : 20;
+      g.drawImage(m.c, m.eye[0] - s * 0.55, m.eye[1] - s * 0.4, s, s, 0, 0, 20, 20);
+    } else {
+      g.drawImage(portrait(u.look, 'neutral'), 8, 4, 48, 48, 0, 0, 20, 20);
+    }
+    this.icons.set(key, c);
+    return c;
+  }
+  renderTimeline() {
+    const box = $('#timeline');
+    box.innerHTML = '';
+    const list = this.B.timeline(8);
+    list.forEach((u, i) => {
+      const d = h('div', { class: 'tl ' + (u.side === 'p' ? 'party' : 'enemy') + (i === 0 && this.cur === u ? ' now' : '') });
+      const [c, g] = makeCanvas(20, 20);
+      g.drawImage(this.icon(u), 0, 0);
+      d.append(c);
+      box.append(d);
+    });
+  }
+
+  // 무대 위: 적 체력 · 의도 · 상태
+  drawOverlay(g, t) {
+    const B = this.B, st = this.g.stage;
+    if (!B || !this.active) return;
+    g.save();
+    g.font = '11px Galmuri11, monospace';
+    g.textAlign = 'center';
+    g.textBaseline = 'alphabetic';
+    for (const u of B.units) {
+      if (u.dead) continue;
+      const a = st.actors.get('b:' + u.uid);
+      if (!a || a.alpha < 0.5) continue;
+      const s = st.spriteFor(a);
+      const x = Math.round(a.x - st.camX), y = Math.round(a.y);
+      if (u.side === 'e') {
+        if (!u.untouchable) {
+          const w = u.huge ? 60 : u.big ? 34 : 24;
+          const by = y + 4;
+          g.fillStyle = '#100c16';
+          g.fillRect(x - w / 2 - 1, by - 1, w + 2, 4);
+          g.fillStyle = '#3a1a1e';
+          g.fillRect(x - w / 2, by, w, 2);
+          g.fillStyle = u.hp / u.maxHp < 0.35 ? '#e0604a' : '#c04a4a';
+          g.fillRect(x - w / 2, by, Math.round((w * u.hp) / u.maxHp), 2);
+          if (u.st.shield) {
+            g.fillStyle = '#a8c8ff';
+            g.fillRect(x - w / 2, by - 2, Math.min(w, Math.round((w * u.st.shield) / u.maxHp)), 1);
+          }
+          // 상태 점
+          let px = x - w / 2;
+          const dot = (col) => {
+            g.fillStyle = col;
+            g.fillRect(px, by + 4, 3, 3);
+            px += 4;
+          };
+          if (u.st.poison) dot('#7ad07a');
+          if (u.st.stun) dot('#f0e060');
+          if (u.st.vuln) dot('#ff7a6a');
+          if (u.st.atkUp) dot('#f0a040');
+          if (u.st.guard) dot('#8ab0ff');
+          if (u.st.evade) dot('#c0c0d0');
+        }
+        // 의도
+        if (u.intent) {
+          const top = Math.max(26, y - s.foot + (u.huge ? 20 : a.kind === 'char' ? 6 : 2)) - 4;
+          this.drawIntent(g, x, top, u, t);
+        }
+        if (this.tgtSet && this.tgtSet.has(u.uid)) {
+          const bob = Math.round(Math.sin(t * 6) * 1.5);
+          g.fillStyle = '#9ad07a';
+          g.fillRect(x - 1, y + 10 + bob, 3, 2);
+          g.fillRect(x - 2, y + 12 + bob, 5, 1);
+        }
+      } else if (this.tgtSet && this.tgtSet.has(u.uid)) {
+        const bob = Math.round(Math.sin(t * 6) * 1.5);
+        g.fillStyle = '#9ad07a';
+        g.fillRect(x - 1, y - 50 + bob, 3, 3);
+        g.fillRect(x - 2, y - 52 + bob, 5, 2);
+      }
+      if (u.side === 'p' && this.cur === u && !u.dead) {
+        g.fillStyle = '#f0b860';
+        const bob = Math.round(Math.sin(t * 5) * 1);
+        g.fillRect(x - 2, y - 52 + bob, 5, 1);
+        g.fillRect(x - 1, y - 51 + bob, 3, 1);
+        g.fillRect(x, y - 50 + bob, 1, 1);
+      }
+    }
+    g.restore();
+  }
+  drawIntent(g, x, y, u, t) {
+    const it = u.intent, A = it.A;
+    let label, col;
+    if (A.kind === 'heavy') {
+      label = A.aoe ? '전체' : it.target ? it.target.name : '';
+      col = Math.sin(t * 8) > -0.3 ? '#ff6a50' : '#c04030';
+    } else if (A.kind === 'atk') {
+      label = it.target ? it.target.name : '';
+      col = '#f4ecdc';
+    } else if (A.kind === 'aoe') {
+      label = '전체';
+      col = '#f0a060';
+    } else if (A.kind === 'buff') {
+      label = '강화';
+      col = '#f0c060';
+    } else if (A.kind === 'def') {
+      label = '방어';
+      col = '#8ab0ff';
+    } else if (A.kind === 'heal') {
+      label = '흡수';
+      col = '#9ad07a';
+    } else if (A.kind === 'summon') {
+      label = '부름';
+      col = '#c0a0e0';
+    } else {
+      label = '…';
+      col = '#a098a8';
+    }
+    const tw = Math.ceil(g.measureText(label).width);
+    const iw = A.kind === 'heavy' ? 8 : 6;
+    const w = tw + iw + 6;
+    const x0 = Math.round(x - w / 2);
+    g.fillStyle = 'rgba(12,10,18,0.82)';
+    g.fillRect(x0, y - 11, w, 13);
+    g.fillStyle = col;
+    // 아이콘
+    const ix = x0 + 2, iy = y - 8;
+    if (A.kind === 'atk' || A.kind === 'heavy') {
+      for (let i = 0; i < 5; i++) g.fillRect(ix + i, iy + 5 - i, 1, 1);
+      g.fillRect(ix, iy + 4, 2, 2);
+      if (A.kind === 'heavy') {
+        g.fillRect(ix + 6, iy, 1, 4);
+        g.fillRect(ix + 6, iy + 5, 1, 1);
+      }
+    } else if (A.kind === 'aoe') {
+      g.fillRect(ix, iy + 1, 5, 1);
+      g.fillRect(ix, iy + 3, 5, 1);
+      g.fillRect(ix, iy + 5, 5, 1);
+    } else if (A.kind === 'def') {
+      g.fillRect(ix, iy, 5, 4);
+      g.fillRect(ix + 1, iy + 4, 3, 1);
+      g.fillRect(ix + 2, iy + 5, 1, 1);
+    } else {
+      g.fillRect(ix + 2, iy, 1, 6);
+      g.fillRect(ix, iy + 2, 5, 1);
+    }
+    g.fillText(label, x0 + iw + 3 + tw / 2, y);
+  }
+
+  // ───── 연출 ─────
+  actorOf(u) {
+    return this.g.stage.actors.get('b:' + u.uid);
+  }
+  sx(u) {
+    const a = this.actorOf(u);
+    return a ? a.x - this.g.stage.camX : 240;
+  }
+  headY(u) {
+    const a = this.actorOf(u);
+    if (!a) return 120;
+    if (u.huge) return a.y - 100;
+    if (u.big) return a.y - 52;
+    return a.y - (a.kind === 'mon' && u.art === 'hound' ? 26 : 44);
+  }
+  tween(a, x, dur) {
+    return new Promise((res) => this.tweens.push({ a, x0: a.x, x1: x, t: 0, dur, res }));
+  }
+  update(dt) {
+    for (const tw of this.tweens) {
+      tw.t += dt;
+      const k = clamp(tw.t / tw.dur, 0, 1);
+      tw.a.x = lerp(tw.x0, tw.x1, 1 - (1 - k) * (1 - k));
+      if (k >= 1) tw.done = true;
+    }
+    for (const tw of this.tweens.filter((x) => x.done)) tw.res();
+    this.tweens = this.tweens.filter((x) => !x.done);
+    if (this.active)
+      for (const a of this.g.stage.actors.values()) {
+        if (a.flashT > 0) a.flashT -= dt;
+        if (a.hurtT > 0) {
+          a.hurtT -= dt;
+          if (a.hurtT <= 0 && a.pose === 'hurt') a.pose = a.restPose || null;
+        }
+      }
+  }
+
+  async say(lines) {
+    const ui = this.g.ui;
+    this.el.classList.add('talk');
+    for (const [i, [spk, text]] of lines.entries()) {
+      const m = spk.match(/^([^@/]+)(?:@([a-z_0-9]+))?(?:\/(.+))?$/);
+      // 이 전투에 없는 동료의 대사는 건너뜀
+      const pid = SPEAKERS[m[1]];
+      if (pid && HEROES[pid] && this.B && !this.B.units.some((u) => u.side === 'p' && u.id === pid)) continue;
+      await ui.say({ t: 'say', who: m[1], look: m[2], expr: m[3], text, id: `bt:${this.id}:${spk}:${i}:${text.length}` });
+    }
+    ui.hideDialog();
+    this.el.classList.remove('talk');
+  }
+
+  restPose(u) {
+    if (u.dead) return 'kneel';
+    if (u.st.guard || u.st.wall || u.st.taunt > 0) return 'guard';
+    return null;
+  }
+  syncPoses() {
+    for (const u of this.B.units) {
+      const a = this.actorOf(u);
+      if (!a || a.kind !== 'char') continue;
+      const p = this.restPose(u);
+      a.restPose = p;
+      if (!(a.hurtT > 0) && !a.busy) a.pose = p;
+    }
+  }
+
+  async play(evs, actor = null) {
+    if (!evs || !evs.length) return;
+    const st = this.g.stage, B = this.B;
+    let moved = null;
+    for (let i = 0; i < evs.length; i++) {
+      const e = evs[i];
+      switch (e.t) {
+        case 'say':
+          await this.say(e.lines);
+          break;
+        case 'round':
+          if (this.def.survive && e.n <= this.def.survive) this.msg(`${e.n}번째 고비`);
+          break;
+        case 'act': {
+          const nextT = evs.slice(i + 1).find((x) => x.t === 'hit' || x.t === 'miss' || x.t === 'rest' || x.t === 'heal' || x.t === 'redirect');
+          moved = await this.animAct(e, nextT ? nextT.u || nextT.from : null);
+          break;
+        }
+        case 'hit':
+          this.animHit(e);
+          await sleep(e.src && e.src.side === 'e' && evs.filter((x) => x.t === 'hit').length > 2 ? 130 : 240);
+          if (e.died) await this.animDeath(e.u);
+          break;
+        case 'miss':
+          st.floatText(this.sx(e.u), this.headY(e.u), '빗나감', '#a8b0c0');
+          sfx('miss');
+          await sleep(200);
+          break;
+        case 'heal':
+          if (e.n > 0) {
+            st.floatText(this.sx(e.u), this.headY(e.u), '+' + e.n, '#9ad07a');
+            st.burst(this.sx(e.u), this.headY(e.u) + 20, '#c8f0a0', 10, 30, { up: 20, g: -10 });
+            sfx('heal');
+            await sleep(220);
+          }
+          break;
+        case 'ash':
+          st.floatText(this.sx(e.u) + 10, this.headY(e.u) + 10, '재 ' + e.n, '#b8b4c0');
+          break;
+        case 'consume':
+          st.floatText(this.sx(e.u), this.headY(e.u) - 8, '잠식!', '#e8e4f0', true);
+          st.burst(this.sx(e.u), this.headY(e.u) + 20, '#6a6670', 24, 50, { up: 30 });
+          st.flash('#2a2830', 0.5);
+          st.shake(4, 0.3);
+          sfx('ash');
+          await sleep(380);
+          break;
+        case 'cleanse':
+          st.burst(this.sx(e.u), this.headY(e.u) + 18, '#ffffff', 10, 30, { up: 25, g: -20 });
+          break;
+        case 'light':
+          this.renderLight();
+          if (e.n > 0) sfx('light', 0.6);
+          break;
+        case 'rest':
+          await this.animRest(e.u);
+          break;
+        case 'spawn':
+          this.placeEnemy(e.u, true);
+          st.burst(this.sx(e.u), GROUND - 20, '#4a4650', 20, 40, { up: 20 });
+          sfx('whoosh');
+          await sleep(300);
+          break;
+        case 'status':
+          if (e.all) {
+            const L = e.party ? B.party() : B.enemies();
+            for (const u of L) st.floatText(this.sx(u), this.headY(u), e.text, '#a8c8ff');
+          } else st.floatText(this.sx(e.u), this.headY(e.u), e.text, e.u.side === 'e' ? '#f0c060' : '#a8c8ff');
+          sfx('guard', 0.7);
+          await sleep(260);
+          break;
+        case 'shield':
+          st.ring(this.sx(e.u), this.headY(e.u) + 24, '#a8c8ff', 18, 0.4);
+          break;
+        case 'delay':
+          st.floatText(this.sx(e.u), this.headY(e.u) - 10, '늦춤', '#f0e060');
+          break;
+        case 'stunned': {
+          st.floatText(this.sx(e.u), this.headY(e.u), '기절', '#f0e060');
+          sfx('stun');
+          await sleep(450);
+          break;
+        }
+        case 'redirect': {
+          const a = this.actorOf(e.to), b = this.actorOf(e.from);
+          if (a && b) {
+            st.floatText(this.sx(e.to), this.headY(e.to) - 8, '수호!', '#f0b860');
+            sfx('guard');
+            a.x = b.x + 12;
+            a.pose = 'guard';
+            a.busy = true;
+            if (!moved || moved.list.indexOf(a) < 0) {
+              moved = moved || { list: [] };
+              moved.list.push(a);
+            }
+          }
+          break;
+        }
+        case 'call':
+          st.pillar(this.sx(e.u), '#fff6d0', 0.9);
+          st.floatText(this.sx(e.u), this.headY(e.u) - 6, '이름을 부른다', '#fff6d0');
+          sfx('light');
+          await sleep(500);
+          break;
+        case 'yield':
+          this.msg(josa(e.u.name, '이', '가') + ' 무릎을 꿇었다');
+          break;
+        case 'survived':
+          break;
+        case 'protectFail':
+          this.msg('미라가 쓰러졌다…');
+          break;
+      }
+      this.renderParty();
+    }
+    await this.returnHome(moved);
+    this.syncPoses();
+    this.renderAll(undefined);
+  }
+
+  async animAct(e, tgt) {
+    const st = this.g.stage, u = e.u, a = this.actorOf(u);
+    this.msg(`${this.B.label(u)} — ${e.name}`);
+    if (!a) return null;
+    a.busy = true;
+    const moved = { list: [a] };
+    if (u.side === 'p') {
+      if (e.anim === 'item') {
+        a.pose = 'cast';
+        sfx('item');
+        await sleep(250);
+      } else if (e.anim === 'cast' || e.anim === 'guard' || e.tgt === 'ally' || e.tgt === 'self' || e.tgt === 'allAllies') {
+        a.pose = e.anim === 'guard' ? 'guard' : 'cast';
+        sfx(e.anim === 'guard' ? 'guard' : 'light');
+        st.ring(a.x - st.camX, a.y - 22, e.anim === 'guard' ? '#a8c8ff' : '#fff6d0', 22, 0.4);
+        if (e.tgt === 'allEnemies') {
+          for (const t of this.B.targetable()) st.pillar(this.sx(t), '#fff0c0', 0.6);
+          sfx('light');
+        }
+        await sleep(320);
+      } else {
+        // 근접: 대상 앞으로 달려감
+        let tx;
+        if (e.anim === 'sweep' || e.tgt === 'allEnemies') {
+          const T = this.B.targetable();
+          tx = T.length ? Math.min(...T.map((t) => this.actorOf(t)?.x ?? a.x + 80)) - 30 : a.x + 60;
+        } else {
+          const ta = tgt && this.actorOf(tgt);
+          tx = ta ? ta.x - (tgt.huge ? 60 : tgt.big ? 30 : 22) : a.x + 60;
+        }
+        a.pose = 'walk1';
+        sfx('move', 0.5);
+        await this.tween(a, Math.max(a.x, tx), 0.2);
+        a.pose = 'atk0';
+        await sleep(70);
+        a.pose = 'atk1';
+        sfx(e.anim === 'lamp' ? 'light' : 'slash');
+      }
+    } else {
+      // 적
+      const kind = e.kind;
+      if (kind === 'atk' || kind === 'heavy') {
+        if (kind === 'heavy') {
+          a.flashT = 0.15;
+          st.shake(2, 0.2);
+          await sleep(200);
+        }
+        const ta = tgt && this.actorOf(tgt);
+        const tx = ta && !e.aoe ? Math.min(a.x, ta.x + (u.huge ? 70 : u.big ? 34 : 24)) : a.x - 24;
+        if (a.kind === 'char') a.pose = 'walk1';
+        await this.tween(a, u.huge ? a.x - 16 : tx, 0.18);
+        if (a.kind === 'char') a.pose = 'atk1';
+        sfx('slash', 0.8);
+      } else if (kind === 'aoe') {
+        a.flashT = 0.15;
+        if (a.kind === 'char') a.pose = 'cast';
+        st.shake(3, 0.35);
+        sfx('boom', 0.7);
+        const P = this.B.party();
+        for (const p of P) st.burst(this.sx(p), GROUND - 20, '#6a6670', 10, 40, { up: 30 });
+        await sleep(250);
+      } else {
+        if (a.kind === 'char') a.pose = 'cast';
+        a.flashT = 0.12;
+        await sleep(220);
+      }
+    }
+    return moved;
+  }
+
+  animHit(e) {
+    const st = this.g.stage, u = e.u, a = this.actorOf(u);
+    if (!a) return;
+    const x = this.sx(u), y = this.headY(u);
+    if (e.immune) {
+      st.floatText(x, y, '무효', '#a098a8');
+      return;
+    }
+    a.flashT = 0.12;
+    if (a.kind === 'char' && !u.dead) {
+      a.pose = 'hurt';
+      a.hurtT = 0.3;
+    }
+    if (!e.poison && !e.ash) st.slash(x, y + 18, u.side === 'p' ? '#ffb0a0' : '#ffffff', u.side === 'p' ? -1 : 1);
+    if (u.shade && !e.poison) st.burst(x, y + 16, '#5a5660', 8, 40, { up: 10 });
+    const col = e.poison ? '#7ad07a' : e.ash ? '#c8c4d0' : u.side === 'p' ? '#ff8a7a' : e.crit ? '#ffe070' : '#ffffff';
+    let txt = String(e.dmg);
+    if (e.absorbed) txt = e.dmg ? `${e.dmg} (막음 ${e.absorbed})` : `막음 ${e.absorbed}`;
+    st.floatText(x + (Math.random() * 8 - 4), y, txt + (e.crit ? '!' : ''), col, e.crit);
+    sfx(e.crit ? 'crit' : 'hit', e.poison ? 0.5 : 1);
+    if (e.crit || e.dmg > u.maxHp * 0.25) st.shake(3, 0.2);
+  }
+  async animDeath(u) {
+    const st = this.g.stage, a = this.actorOf(u);
+    if (!a) return;
+    sfx('death');
+    if (u.side === 'p') {
+      a.pose = 'kneel';
+      a.restPose = 'kneel';
+      a.alpha = 0.6;
+      st.floatText(this.sx(u), this.headY(u) - 8, '쓰러짐', '#ff8a7a');
+      await sleep(300);
+    } else {
+      a.fade = -2.2;
+      st.burst(this.sx(u), this.headY(u) + 20, u.shade ? '#4a4650' : '#8a3a3a', u.huge ? 50 : 22, 60, { up: 30 });
+      await sleep(260);
+    }
+  }
+  async animRest(u) {
+    const st = this.g.stage, a = this.actorOf(u);
+    if (!a) return;
+    sfx('light');
+    st.pillar(this.sx(u), '#fff6d0', 1.0);
+    st.burst(this.sx(u), this.headY(u) + 20, '#fff6d0', 24, 30, { up: 40, g: -30 });
+    st.floatText(this.sx(u), this.headY(u) - 6, '잠들다', '#fff6d0', true);
+    a.fade = -1.4;
+    await sleep(700);
+  }
+  async returnHome(moved) {
+    if (!moved) return;
+    const ps = [];
+    for (const a of moved.list) {
+      const u = this.B.units.find((x) => 'b:' + x.uid === a.id);
+      if (!u) continue;
+      a.busy = false;
+      if (Math.abs(a.x - u.home) > 1) ps.push(this.tween(a, u.home, 0.22));
+      a.pose = u.dead ? 'kneel' : null;
+    }
+    await Promise.all(ps);
+    for (const a of moved.list) a.face = a.id && this.B.units.find((x) => 'b:' + x.uid === a.id)?.side === 'e' ? -1 : 1;
+  }
+}

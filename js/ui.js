@@ -1,0 +1,549 @@
+// 화면 UI: 대화창 · 선택지 · 알림 · 메뉴 · 기록 · 설정 · 타이틀 · 엔딩
+import { $, h, esc, makeCanvas, clamp, fmtTime } from './util.js';
+import { portrait } from './art.js';
+import { LOOKS, SPEAKERS, EXPR } from './data/looks.js';
+import { TRUST, ITEMS, NAMES, PARTY_INFO } from './state.js';
+import { sfx } from './audio.js';
+
+export function josa(word, a, b) {
+  const c = word.charCodeAt(word.length - 1);
+  if (c < 0xac00 || c > 0xd7a3) return word + b;
+  return word + ((c - 0xac00) % 28 ? a : b);
+}
+
+const SPEEDS = [28, 50, 90, 9999];
+const VOICE = { ian: 0.85, mira: 1.3, mira0: 1.3, bran: 0.7, serin: 1.1, corwin: 1.0, eda: 1.15, godwin: 0.75, tobi: 1.5, petro: 0.9, ilsa: 1.05, fin: 1.45, kas: 0.8, varek: 0.65, ela: 1.25, oren: 0.7 };
+
+export class UI {
+  constructor(game) {
+    this.g = game;
+    this.backlog = [];
+    this.auto = false;
+    this.skip = false;
+    this.typing = null;
+    this.wait = null;
+    this.choice = null;
+    this.modalStack = [];
+    this.dlg = $('#dialog');
+    this.dtext = $('#dtext');
+    this.dname = $('#dname');
+    this.dnext = $('#dnext');
+    this.port = $('#portrait');
+    this.pc = this.port.querySelector('canvas').getContext('2d');
+    this.pc.imageSmoothingEnabled = false;
+    this.layout();
+    window.addEventListener('resize', () => this.layout());
+    window.visualViewport && window.visualViewport.addEventListener('resize', () => this.layout());
+    // 대화 넘기기: 대화창/무대를 누르면 진행
+    const adv = (e) => {
+      if (this.choice || this.modalOpen()) return;
+      if (this.wait || this.typing) {
+        e.preventDefault();
+        this.advance();
+      }
+    };
+    $('#dbox').addEventListener('pointerdown', (e) => {
+      if (e.target.closest('#dctl')) return;
+      adv(e);
+    });
+    $('#portrait').addEventListener('pointerdown', adv);
+    $('#stage').addEventListener('pointerdown', adv);
+    $('#dctl').addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      const a = b.dataset.a;
+      sfx('click');
+      if (a === 'auto') {
+        this.auto = !this.auto;
+        this.skip = false;
+      } else if (a === 'skip') {
+        this.skip = !this.skip;
+        this.auto = false;
+        if (this.skip) this.advance();
+      } else if (a === 'log') this.openBacklog();
+      else if (a === 'menu') this.g.openMenu();
+      this.syncCtl();
+    });
+    $('#btnMenu').addEventListener('click', () => {
+      sfx('click');
+      this.g.openMenu();
+    });
+    $('#note').addEventListener('pointerdown', () => this.closeNote && this.closeNote());
+  }
+
+  layout() {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    let sw = Math.min(vw, (vh * 16) / 9), sh = (sw * 9) / 16;
+    const portrait = vh - sh > Math.min(260, vh * 0.32) && vw < vh * 1.1;
+    let sx, sy;
+    if (portrait) {
+      sw = vw;
+      sh = (sw * 9) / 16;
+      sx = 0;
+      sy = Math.max(0, Math.min(vh * 0.08, 40));
+      const sat = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--sat')) || 0;
+      sy += sat;
+    } else {
+      sx = (vw - sw) / 2;
+      sy = (vh - sh) / 2;
+    }
+    const R = document.documentElement.style;
+    R.setProperty('--sx', sx + 'px');
+    R.setProperty('--sy', sy + 'px');
+    R.setProperty('--sw', sw + 'px');
+    R.setProperty('--sh', sh + 'px');
+    const scale = this.g.meta.settings.fontSize || 1;
+    const fs = portrait ? clamp(vw / 25, 13, 19) : clamp(sw / 44, 12, 22);
+    R.setProperty('--fs', fs * scale + 'px');
+    document.body.classList.toggle('portrait', portrait);
+    this.isPortrait = portrait;
+    this.stageRect = { x: sx, y: sy, w: sw, h: sh };
+  }
+  // 무대 좌표(480×270) → 화면 좌표
+  toScreen(x, y) {
+    const r = this.stageRect;
+    return [r.x + (x / 480) * r.w, r.y + (y / 270) * r.h];
+  }
+  toStage(cx, cy) {
+    const r = this.stageRect;
+    return [((cx - r.x) / r.w) * 480, ((cy - r.y) / r.h) * 270];
+  }
+
+  modalOpen() {
+    return !$('#modal').classList.contains('hidden') || !$('#note').classList.contains('hidden');
+  }
+  syncCtl() {
+    const c = $('#dctl');
+    c.querySelector('[data-a=auto]').classList.toggle('on', this.auto);
+    c.querySelector('[data-a=skip]').classList.toggle('on', this.skip);
+  }
+
+  // ───── 대화 ─────
+  speakerInfo(n) {
+    if (n.t === 'nar') return { name: '', look: null, expr: 'neutral', think: false };
+    let look = n.look || SPEAKERS[n.who] || null;
+    if (look && this.g.state.look[look]) look = this.g.state.look[look];
+    const think = n.expr === '생각';
+    return { name: n.who, look: look && LOOKS[look] ? look : null, expr: EXPR[n.expr] || 'neutral', think };
+  }
+  formatText(t) {
+    return esc(t).replace(/\*([^*]+)\*/g, '<em>$1</em>');
+  }
+  hideDialog() {
+    this.dlg.classList.add('hidden');
+  }
+  say(n) {
+    const S = this.g.meta.settings;
+    const info = this.speakerInfo(n);
+    this.dlg.classList.remove('hidden');
+    this.dname.textContent = info.name;
+    if (info.look) {
+      this.port.classList.remove('none');
+      this.port.classList.toggle('think', info.think);
+      this.port.style.setProperty('--pt', LOOKS[info.look].theme + '55');
+      this.pc.clearRect(0, 0, 64, 64);
+      this.pc.drawImage(portrait(info.look, info.expr), 0, 0);
+    } else this.port.classList.add('none');
+    this.dtext.className = n.t === 'nar' ? 'nar' : info.think ? 'think' : '';
+    let text = n.text;
+    if (info.think) text = '(' + text + ')';
+    this.backlog.push({ who: info.name, text });
+    if (this.backlog.length > 300) this.backlog.shift();
+    const read = this.g.meta.read.has(n.id);
+    this.g.meta.markRead(n.id);
+    const plain = text.replace(/\*/g, '');
+    this.typing = { full: text, plain, n: 0, speed: SPEEDS[S.textSpeed], pauseT: 0, voice: VOICE[info.look] || 1, blipT: 0 };
+    this.dnext.classList.remove('on');
+    this.dtext.innerHTML = '';
+    const canSkip = this.skip && (read || S.skipUnread);
+    if (this.skip && !canSkip) {
+      this.skip = false;
+      this.syncCtl();
+    }
+    return new Promise((res) => {
+      this.wait = { res, t: 0, canSkip };
+      if (canSkip || this.typing.speed > 1000) this.finishTyping();
+    });
+  }
+  finishTyping() {
+    if (!this.typing) return;
+    this.dtext.innerHTML = this.formatText(this.typing.full);
+    this.typing = null;
+    this.dnext.classList.add('on');
+  }
+  advance() {
+    if (this.typing) {
+      this.finishTyping();
+      return;
+    }
+    if (this.wait) {
+      const w = this.wait;
+      this.wait = null;
+      this.dnext.classList.remove('on');
+      if (!this.skip) sfx('tick');
+      w.res();
+    }
+  }
+  renderTyping() {
+    const T = this.typing;
+    // 강조 표시를 유지하며 n글자까지 표시
+    let out = '', cnt = 0, em = false;
+    for (const ch of T.full) {
+      if (ch === '*') {
+        out += em ? '</em>' : '<em>';
+        em = !em;
+        continue;
+      }
+      if (cnt >= T.n) break;
+      out += esc(ch);
+      cnt++;
+    }
+    if (em) out += '</em>';
+    this.dtext.innerHTML = out;
+  }
+
+  update(dt) {
+    const T = this.typing;
+    if (T) {
+      if (T.pauseT > 0) T.pauseT -= dt;
+      else {
+        const before = Math.floor(T.n);
+        T.n += T.speed * dt;
+        const now = Math.floor(T.n);
+        if (now !== before) {
+          const ch = T.plain[now - 1];
+          if ('.!?…'.includes(ch)) T.pauseT = 0.16;
+          else if (ch === ',') T.pauseT = 0.07;
+          T.blipT -= now - before;
+          if (T.blipT <= 0 && ch && ch.trim()) {
+            sfx('blip', T.voice);
+            T.blipT = 3;
+          }
+        }
+        if (T.n >= T.plain.length) this.finishTyping();
+        else this.renderTyping();
+      }
+    } else if (this.wait) {
+      this.wait.t += dt;
+      const S = this.g.meta.settings;
+      if (this.wait.canSkip && this.skip && this.wait.t > 0.04) this.advance();
+      else if (this.auto && this.wait.t > S.autoDelay + (this.backlog.at(-1)?.text.length || 0) * 0.035) this.advance();
+      else if (this.g.input.ctrl && this.wait.t > 0.05) this.advance();
+    }
+    if (this.choice && this.choice.timed) {
+      const C = this.choice;
+      C.left -= dt;
+      $('#ctimer i').style.width = clamp((C.left / C.timed) * 100, 0, 100) + '%';
+      if (C.left <= 0) {
+        const def = C.opts.find((o) => o.def && o.ok) || [...C.opts].reverse().find((o) => o.ok);
+        this.pickChoice(def.k);
+      }
+    }
+  }
+
+  // ───── 선택지 ─────
+  choose(n, opts) {
+    this.skip = false;
+    this.syncCtl();
+    const list = $('#clist');
+    list.innerHTML = '';
+    $('#cprompt').textContent = n.prompt || '';
+    const box = $('#choices');
+    box.classList.remove('hidden');
+    $('#ctimer').classList.toggle('on', !!n.timed);
+    const stats = this.g.meta.choiceStats;
+    let num = 0;
+    opts.forEach((o) => {
+      const b = h('button', { class: 'opt' + (o.ok ? '' : ' locked') + (stats[o.at] ? ' seen' : '') });
+      if (o.ok) {
+        num++;
+        b.innerHTML = `<span class="n">${num}</span>${this.formatText(o.text)}`;
+        b.dataset.k = o.k;
+        b.addEventListener('click', () => this.pickChoice(o.k));
+      } else {
+        b.innerHTML = `<span class="n">🔒</span>${this.formatText(o.text)}<span class="lk">${esc(o.lock)}</span>`;
+        b.addEventListener('click', () => sfx('deny'));
+      }
+      list.append(b);
+    });
+    sfx('choice');
+    return new Promise((res) => {
+      this.choice = { res, opts, timed: n.timed, left: n.timed || 0, sel: -1 };
+    });
+  }
+  pickChoice(k) {
+    if (!this.choice) return;
+    const C = this.choice;
+    this.choice = null;
+    $('#choices').classList.add('hidden');
+    sfx('confirm');
+    const o = C.opts.find((x) => x.k === k);
+    if (o) {
+      this.g.meta.choiceStats[o.at] = 1;
+      this.backlog.push({ who: '▶', text: o.text });
+    }
+    C.res(k);
+  }
+  choiceKey(e) {
+    const C = this.choice;
+    const btns = [...document.querySelectorAll('#clist .opt:not(.locked)')];
+    if (/^[1-9]$/.test(e.key)) {
+      const b = btns[+e.key - 1];
+      if (b) this.pickChoice(+b.dataset.k);
+      return true;
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 's' || e.key === 'w') {
+      C.sel = (C.sel + (e.key === 'ArrowDown' || e.key === 's' ? 1 : -1) + btns.length) % btns.length;
+      btns.forEach((b, i) => b.classList.toggle('sel', i === C.sel));
+      sfx('move');
+      return true;
+    }
+    if ((e.key === 'Enter' || e.key === ' ') && C.sel >= 0) {
+      this.pickChoice(+btns[C.sel].dataset.k);
+      return true;
+    }
+    return false;
+  }
+
+  // ───── 알림 ─────
+  toast(t) {
+    const box = $('#toasts');
+    let el;
+    if (t.type === 'trust') {
+      const name = TRUST[t.id];
+      const [c, g] = makeCanvas(64, 64);
+      g.drawImage(portrait(this.g.state.look[t.id] || t.id, t.n > 0 ? 'soft' : 'sad'), 0, 0);
+      el = h('div', { class: 'toast ' + (t.n > 0 ? 'up' : 'down') }, c, h('span', { html: `${esc(josa(name, '은', '는'))} 이 일을 기억할 것이다 <span class="ar">${t.n > 0 ? '▲' : '▼'}</span>` }));
+      sfx(t.n > 0 ? 'trustUp' : 'trustDown');
+    } else if (t.type === 'item') {
+      const it = ITEMS[t.id];
+      el = h('div', { class: 'toast' }, h('span', { text: `${it ? it.name : t.id} ${t.n > 0 ? '+' + t.n : t.n}` }));
+      sfx('item');
+    } else if (t.type === 'name') {
+      const nm = NAMES[t.id];
+      el = h('div', { class: 'toast name' }, h('span', { html: `이름을 기억했다 — <b>${esc(nm ? nm.name : t.id)}</b>` }));
+      sfx('name');
+    } else if (t.type === 'skill') {
+      const sk = this.g.skillName(t.skill);
+      el = h('div', { class: 'toast' }, h('span', { text: `${PARTY_INFO[t.id]?.name || t.id} — 새 기술 「${sk}」` }));
+      sfx('item');
+    } else {
+      el = h('div', { class: 'toast' }, h('span', { text: t.text }));
+      sfx('item');
+    }
+    box.append(el);
+    setTimeout(() => el.remove(), 4000);
+  }
+
+  // ───── 장 제목 · 쪽지 ─────
+  card(title, sub = '', dur = 3.2) {
+    const c = $('#card');
+    c.querySelector('.ct').textContent = title;
+    c.querySelector('.cs').textContent = sub;
+    c.classList.remove('hidden');
+    // 애니메이션 재시작
+    for (const el of c.children) {
+      el.style.animation = 'none';
+      void el.offsetWidth;
+      el.style.animation = '';
+    }
+    sfx('card');
+    return new Promise((res) =>
+      setTimeout(() => {
+        c.classList.add('hidden');
+        res();
+      }, dur * 1000)
+    );
+  }
+  note(title, text) {
+    const n = $('#note');
+    n.querySelector('.nt').textContent = title;
+    n.querySelector('.nb').innerHTML = this.formatText(text);
+    n.classList.remove('hidden');
+    sfx('page');
+    return new Promise((res) => {
+      const opened = performance.now();
+      this.closeNote = () => {
+        if (performance.now() - opened < 400) return;
+        n.classList.add('hidden');
+        this.closeNote = null;
+        sfx('page');
+        res();
+      };
+    });
+  }
+  setPlace(text) {
+    $('#place').textContent = text || '';
+  }
+  setCounter(text) {
+    const c = $('#counter');
+    c.classList.toggle('hidden', !text);
+    c.textContent = text || '';
+  }
+  hud(on) {
+    $('#hud').classList.toggle('hidden', !on);
+  }
+  fade(on, ms = 600) {
+    const f = $('#fade');
+    f.style.transitionDuration = ms + 'ms';
+    f.classList.toggle('on', on);
+    return new Promise((r) => setTimeout(r, ms + 30));
+  }
+
+  // ───── 모달 ─────
+  openModal(title, body, opt = {}) {
+    const m = $('#modal');
+    m.innerHTML = '';
+    const close = h('button', { class: 'x', text: opt.noClose ? '' : '닫기 ✕' });
+    const win = h('div', { class: 'win' }, h('h2', {}, h('span', { text: title }), close), opt.tabs || '', h('div', { class: 'body' }, body));
+    m.append(win);
+    m.classList.remove('hidden');
+    const done = () => {
+      m.classList.add('hidden');
+      m.innerHTML = '';
+      this.onModalClose = null;
+      opt.onClose && opt.onClose();
+    };
+    if (!opt.noClose) close.addEventListener('click', () => {
+      sfx('cancel');
+      done();
+    });
+    this.onModalClose = opt.noClose ? null : done;
+    return { win, done, body: win.querySelector('.body') };
+  }
+  closeModal() {
+    if (this.onModalClose) {
+      sfx('cancel');
+      this.onModalClose();
+      return true;
+    }
+    return false;
+  }
+  confirm(text, yes = '예', no = '아니오') {
+    return new Promise((res) => {
+      const body = h('div', {}, h('p', { style: { lineHeight: '1.6' }, text }), h('button', { class: 'btn', text: yes, onclick: () => (M.done(), res(true)) }), h('button', { class: 'btn', text: no, onclick: () => (M.done(), res(false)) }));
+      const M = this.openModal('확인', body, { onClose: () => res(false) });
+    });
+  }
+
+  openBacklog() {
+    const body = h('div', {});
+    for (const l of this.backlog.slice(-150)) body.append(h('div', { class: 'logline', html: (l.who ? `<span class="who">${esc(l.who)}</span> ` : '') + this.formatText(l.text) }));
+    const M = this.openModal('대사 기록', body);
+    setTimeout(() => (M.body.scrollTop = M.body.scrollHeight), 0);
+  }
+
+  // ───── 여정의 기록 ─────
+  openJournal(tab = 'rel') {
+    const S = this.g.state;
+    const tabs = h('div', { class: 'tabs' });
+    const body = h('div', {});
+    const TABS = [['rel', '동료'], ['names', '이름의 책'], ['log', '선택의 기록'], ['items', '소지품']];
+    const show = (k) => {
+      tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.k === k));
+      body.innerHTML = '';
+      if (k === 'rel') {
+        for (const id of ['mira', 'bran', 'serin']) {
+          const st = this.g.relStatus(id);
+          if (!st) continue;
+          const [c, g] = makeCanvas(64, 64);
+          g.drawImage(portrait(S.look[id] || id, st.expr || 'neutral'), 0, 0);
+          const v = S.get(id);
+          body.append(h('div', { class: 'rel' }, c, h('div', { class: 'info' }, h('div', { class: 'nm', text: TRUST[id] + (st.tag ? ' · ' + st.tag : '') }), h('div', { class: 'st', text: st.text }), h('div', { class: 'bar' }, h('i', { style: { width: v * 10 + '%' } })))));
+        }
+        const extra = this.g.extraStatus();
+        for (const e of extra) body.append(h('div', { class: 'logline', html: `<span class="who">${esc(e.name)}</span> ${esc(e.text)}` }));
+      } else if (k === 'names') {
+        body.append(h('div', { class: 'logline', text: `회색 속에서 부른 이름: ${S.names.length}개 · 잠재운 재그림자: ${S.rested}` }));
+        for (const id of S.names) {
+          const nm = NAMES[id];
+          body.append(h('div', { class: 'namecard' }, h('span', { class: 'nm', text: nm.name }), h('span', { class: 'wh', text: nm.where }), h('div', { class: 'tx', text: nm.text })));
+        }
+        if (!S.names.length) body.append(h('div', { class: 'logline', text: '아직 기억한 이름이 없다. 재그림자에게도 이름이 있었다.' }));
+      } else if (k === 'log') {
+        const CH = ['서장', '1장', '2장', '3장', '4장', '5장', '끝'];
+        for (const l of S.log) body.append(h('div', { class: 'logline', html: `<span class="ch">${CH[l.ch] || ''}</span>${this.formatText(l.text)}` }));
+        if (!S.log.length) body.append(h('div', { class: 'logline', text: '아직 기록된 선택이 없다.' }));
+      } else {
+        const keys = Object.keys(S.items).filter((k) => S.items[k] > 0);
+        for (const id of keys) {
+          const it = ITEMS[id];
+          if (!it) continue;
+          body.append(h('div', { class: 'namecard' }, h('span', { class: 'nm', style: { color: 'var(--amber)' }, text: it.name + (it.key ? '' : ` ×${S.items[id]}`) }), h('div', { class: 'tx', text: it.desc })));
+        }
+      }
+    };
+    for (const [k, t] of TABS) tabs.append(h('button', { 'data-k': k, text: t, onclick: () => (sfx('move'), show(k)) }));
+    this.openModal('여정의 기록', body, { tabs });
+    show(tab);
+  }
+
+  // ───── 저장 · 불러오기 ─────
+  openSaves(mode, onDone) {
+    const M = this.g.meta;
+    const body = h('div', {});
+    const slots = mode === 'save' ? ['s1', 's2', 's3'] : ['auto', 's1', 's2', 's3'];
+    const CH = ['서장', '1장', '2장', '3장', '4장', '5장', '종장'];
+    for (const s of slots) {
+      const d = M.saves[s];
+      const label = s === 'auto' ? '자동 저장' : '기록 ' + s.slice(1);
+      const info = d ? `${CH[d.chapter] || ''} · ${d.place || ''} · ${fmtTime(d.playtime || 0)}  —  ${new Date(d.time).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : '비어 있음';
+      const b = h('button', { class: 'btn', disabled: mode === 'load' && !d }, label, h('small', { text: info }));
+      b.addEventListener('click', async () => {
+        if (mode === 'save') {
+          if (d && !(await this.confirm('이 기록을 덮어쓸까요?'))) return this.openSaves(mode, onDone);
+          this.g.saveTo(s);
+          sfx('confirm');
+          this.toast({ type: 'text', text: '저장했습니다' });
+          this.closeModal();
+        } else {
+          sfx('confirm');
+          this.closeModal();
+          this.g.loadFrom(s);
+        }
+        onDone && onDone();
+      });
+      body.append(b);
+    }
+    this.openModal(mode === 'save' ? '저장하기' : '불러오기', body);
+  }
+
+  // ───── 설정 ─────
+  openSettings() {
+    const S = this.g.meta.settings;
+    const body = h('div', {});
+    const seg = (label, key, opts, after) => {
+      const s = h('div', { class: 'seg' });
+      const render = () => s.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', opts[i][0] === S[key]));
+      for (const [v, t] of opts)
+        s.append(h('button', { text: t, onclick: () => {
+          S[key] = v;
+          render();
+          sfx('move');
+          this.g.applySettings();
+          after && after();
+          this.g.meta.save();
+        } }));
+      render();
+      body.append(h('div', { class: 'row' }, h('span', { text: label }), s));
+    };
+    seg('글자 속도', 'textSpeed', [[0, '느림'], [1, '보통'], [2, '빠름'], [3, '즉시']]);
+    seg('자동 진행 대기', 'autoDelay', [[2.6, '길게'], [1.6, '보통'], [0.9, '짧게']]);
+    seg('음악', 'music', [[0, '끔'], [0.35, '작게'], [0.7, '보통'], [1, '크게']]);
+    seg('효과음', 'sfx', [[0, '끔'], [0.4, '작게'], [0.8, '보통'], [1, '크게']]);
+    seg('글꼴', 'font', [['pixel', '픽셀'], ['plain', '일반']]);
+    seg('글자 크기', 'fontSize', [[0.9, '작게'], [1, '보통'], [1.15, '크게']], () => this.layout());
+    seg('화면 흔들림', 'shake', [[true, '켬'], [false, '끔']]);
+    seg('전투 난이도', 'diff', [['story', '이야기'], ['normal', '보통'], ['hard', '어려움']]);
+    seg('빨리 넘기기', 'skipUnread', [[false, '읽은 대사만'], [true, '모든 대사']]);
+    body.append(h('p', { style: { fontSize: '0.8em', color: 'var(--dim)', lineHeight: '1.6' }, text: '이야기 난이도는 적이 약해져 이야기에 집중할 수 있습니다. 언제든 바꿀 수 있어요. 키보드: Space/Enter 진행, Ctrl 누르는 동안 빨리, 1~9 선택, Esc 메뉴.' }));
+    this.openModal('설정', body);
+  }
+
+  // ───── 화면(타이틀 · 엔딩) ─────
+  screen(el) {
+    const s = $('#screen');
+    s.innerHTML = '';
+    if (el) s.append(el);
+  }
+}

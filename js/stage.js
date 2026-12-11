@@ -1,0 +1,443 @@
+// 무대: 배경 레이어 · 인물 · 입자 · 조명 · 화면 효과를 그립니다.
+import { W, H, GROUND, buildScene, drawDyn } from './bg.js';
+import { sprite, monster, ghostSprite } from './art.js';
+import { makeCanvas, rgba, clamp, lerp, rand } from './util.js';
+
+const FONT = '11px Galmuri11, monospace';
+
+export class Stage {
+  constructor(canvas) {
+    canvas.width = W;
+    canvas.height = H;
+    this.canvas = canvas;
+    this.g = canvas.getContext('2d');
+    this.g.imageSmoothingEnabled = false;
+    [this.lc, this.lg] = makeCanvas(W, H, false);
+    this.scene = null;
+    this.built = null;
+    this.camX = 0;
+    this.camFollow = null;
+    this.camTween = null;
+    this.actors = new Map();
+    this.parts = [];
+    this.fx = [];
+    this.texts = [];
+    this.shakeT = 0;
+    this.shakeMag = 0;
+    this.flashA = 0;
+    this.flashCol = '#ffffff';
+    this.filter = null;
+    this.t = 0;
+    this.weather = null;
+    this.darkAdd = 0;
+    this.darkOverride = null;
+    this.hidden = new Set(); // 꺼진 조명 id
+    this.dimmed = new Map();
+    this.overlays = []; // (g, t) => void
+    this.shakeOn = true;
+  }
+
+  setScene(S, camX = 0) {
+    this.scene = S;
+    this.built = buildScene(S);
+    this.camX = clamp(camX, 0, Math.max(0, S.width - W));
+    this.camTween = null;
+    this.weather = S.weather || null;
+    this.parts = this.parts.filter((p) => p.keep);
+    this.filter = S.filter || null;
+    this.darkAdd = 0;
+    this.darkOverride = null;
+    this.hidden.clear();
+    this.dimmed.clear();
+    this.fx = [];
+    // 날씨 입자 미리 채우기
+    for (let i = 0; i < 80; i++) this.spawnWeather(true);
+  }
+
+  // ───── 인물 ─────
+  actor(id, opt = {}) {
+    let a = this.actors.get(id);
+    if (!a) {
+      a = { id, look: id, kind: 'char', x: 0, y: GROUND, face: 1, pose: null, walking: false, speed: 62, alpha: 1, visible: true, bubble: null, bob: Math.random() * 6 };
+      this.actors.set(id, a);
+    }
+    Object.assign(a, opt);
+    return a;
+  }
+  removeActor(id) {
+    this.actors.delete(id);
+  }
+  clearActors(keep = []) {
+    for (const id of [...this.actors.keys()]) if (!keep.includes(id)) this.actors.delete(id);
+  }
+  walkTo(id, x, speed) {
+    const a = this.actors.get(id);
+    if (!a) return Promise.resolve();
+    return new Promise((res) => {
+      a.target = x;
+      a.walking = true;
+      if (speed) a.speed = speed;
+      a.onArrive = res;
+    });
+  }
+  emote(id, kind, dur = 1.6) {
+    const a = this.actors.get(id);
+    if (a) a.bubble = { kind, t: dur };
+  }
+
+  // ───── 효과 ─────
+  shake(mag = 3, dur = 0.3) {
+    if (!this.shakeOn) return;
+    this.shakeMag = Math.max(this.shakeMag, mag);
+    this.shakeT = Math.max(this.shakeT, dur);
+  }
+  flash(col = '#ffffff', a = 0.8) {
+    this.flashCol = col;
+    this.flashA = a;
+  }
+  burst(x, y, col, n = 12, sp = 60, opt = {}) {
+    for (let i = 0; i < n; i++) {
+      const ang = rand(Math.PI * 2), s = rand(sp * 0.3, sp);
+      this.parts.push({ x, y, vx: Math.cos(ang) * s, vy: Math.sin(ang) * s - (opt.up || 0), life: rand(0.3, 0.8) * (opt.life || 1), max: 1, col, sz: opt.sz || (Math.random() < 0.3 ? 2 : 1), g: opt.g ?? 60, screen: true });
+    }
+  }
+  ring(x, y, col, r = 30, dur = 0.45) {
+    this.fx.push({ type: 'ring', x, y, col, r, t: 0, dur });
+  }
+  slash(x, y, col = '#ffffff', dir = 1) {
+    this.fx.push({ type: 'slash', x, y, col, t: 0, dur: 0.22, dir });
+  }
+  beam(x0, y0, x1, y1, col = '#fff6d0', dur = 0.35) {
+    this.fx.push({ type: 'beam', x0, y0, x1, y1, col, t: 0, dur });
+  }
+  pillar(x, col = '#f0f4ff', dur = 0.7) {
+    this.fx.push({ type: 'pillar', x, col, t: 0, dur });
+  }
+  floatText(x, y, text, col = '#ffffff', big = false) {
+    this.texts.push({ x, y, text, col, t: 0, dur: big ? 1.2 : 0.95, big });
+  }
+
+  spawnWeather(pre = false) {
+    const w = this.weather;
+    if (!w) return;
+    const y = pre ? rand(H) : -4;
+    if (w === 'ash') this.parts.push({ x: rand(-20, W + 20), y, vx: rand(-6, 4), vy: rand(8, 18), life: 99, col: Math.random() < 0.3 ? '#c8c4c8' : '#7a7680', sz: Math.random() < 0.15 ? 2 : 1, sway: rand(6), weather: true });
+    else if (w === 'snow') this.parts.push({ x: rand(-20, W + 20), y, vx: rand(-10, -2), vy: rand(14, 28), life: 99, col: Math.random() < 0.5 ? '#ffffff' : '#c8d0e0', sz: Math.random() < 0.3 ? 2 : 1, sway: rand(6), weather: true });
+    else if (w === 'embers') this.parts.push({ x: rand(W), y: pre ? rand(H) : H + 4, vx: rand(-4, 4), vy: -rand(8, 20), life: 99, col: Math.random() < 0.5 ? '#ffb050' : '#ff7030', sz: 1, sway: rand(6), weather: true });
+    else if (w === 'motes') this.parts.push({ x: rand(W), y: pre ? rand(H) : H + 4, vx: rand(-2, 2), vy: -rand(2, 6), life: 99, col: '#d8c8a0', sz: 1, sway: rand(6), weather: true, a: 0.5 });
+    else if (w === 'light') this.parts.push({ x: rand(W), y: pre ? rand(H) : H + 4, vx: rand(-3, 3), vy: -rand(6, 14), life: 99, col: Math.random() < 0.5 ? '#ffffff' : '#c8d8ff', sz: 1, sway: rand(6), weather: true });
+  }
+
+  update(dt) {
+    this.t += dt;
+    const S = this.scene;
+    // 인물 이동
+    for (const a of this.actors.values()) {
+      if (a.walking && a.target != null) {
+        const d = a.target - a.x;
+        a.face = d >= 0 ? 1 : -1;
+        const step = a.speed * dt;
+        if (Math.abs(d) <= step) {
+          a.x = a.target;
+          a.walking = false;
+          a.target = null;
+          const cb = a.onArrive;
+          a.onArrive = null;
+          cb && cb();
+        } else a.x += Math.sign(d) * step;
+      }
+      if (a.bubble) {
+        a.bubble.t -= dt;
+        if (a.bubble.t <= 0) a.bubble = null;
+      }
+      if (a.fade) {
+        a.alpha = clamp(a.alpha + a.fade * dt, 0, 1);
+        if (a.alpha === 0 || a.alpha === 1) a.fade = 0;
+      }
+    }
+    // 카메라
+    if (S) {
+      const maxX = Math.max(0, S.width - W);
+      const prev = this.camX;
+      if (this.camTween) {
+        const c = this.camTween;
+        c.t += dt;
+        const k = clamp(c.t / c.dur, 0, 1);
+        const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+        this.camX = lerp(c.from, c.to, e);
+        if (k >= 1) {
+          this.camTween = null;
+          c.res && c.res();
+        }
+      } else if (this.camFollow) {
+        const a = this.actors.get(this.camFollow);
+        if (a) {
+          const target = clamp(a.x - W / 2 + a.face * 30, 0, maxX);
+          this.camX += (target - this.camX) * Math.min(1, dt * 3);
+        }
+      }
+      this.camX = clamp(this.camX, 0, maxX);
+      const dcx = this.camX - prev;
+      for (const p of this.parts) if (p.weather) p.x -= dcx * 0.6;
+    }
+    // 입자
+    if (this.weather) {
+      const rate = this.weather === 'motes' ? 6 : this.weather === 'light' ? 14 : 30;
+      if (Math.random() < rate * dt) this.spawnWeather();
+      if (this.parts.length < 40) this.spawnWeather(true);
+    }
+    for (const p of this.parts) {
+      if (p.weather) {
+        p.x += (p.vx + Math.sin(this.t * 1.5 + p.sway) * 6) * dt;
+        p.y += p.vy * dt;
+        if (p.y > H + 6 || p.y < -10 || p.x < -40 || p.x > W + 40) p.life = 0;
+      } else {
+        p.vy += (p.g || 0) * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vx *= 0.98;
+        p.life -= dt;
+      }
+    }
+    this.parts = this.parts.filter((p) => p.life > 0);
+    for (const f of this.fx) f.t += dt;
+    this.fx = this.fx.filter((f) => f.t < f.dur);
+    for (const tx of this.texts) tx.t += dt;
+    this.texts = this.texts.filter((tx) => tx.t < tx.dur);
+    if (this.shakeT > 0) this.shakeT -= dt;
+    this.flashA = Math.max(0, this.flashA - dt * 2.5);
+  }
+
+  panTo(x, dur = 1) {
+    const S = this.scene;
+    const to = clamp(x, 0, Math.max(0, S.width - W));
+    return new Promise((res) => {
+      this.camTween = { from: this.camX, to, t: 0, dur, res };
+      if (dur <= 0) {
+        this.camX = to;
+        this.camTween = null;
+        res();
+      }
+    });
+  }
+
+  spriteFor(a) {
+    const t = this.t + a.bob;
+    if (a.kind === 'mon') return monster(a.look, Math.floor(t * 5) % 4);
+    let pose = a.pose;
+    if (!pose) pose = a.walking ? 'walk' + (Math.floor(t * 8) % 4) : 'idle' + (Math.floor(t * 1.6) % 2);
+    return a.kind === 'ghost' ? ghostSprite(a.look, pose) : sprite(a.look, pose);
+  }
+
+  drawActor(g, a, ox) {
+    if (!a.visible || a.alpha <= 0) return;
+    const s = this.spriteFor(a);
+    const x = Math.round(a.x - ox), y = Math.round(a.y + (a.dy || 0));
+    if (x < -80 || x > W + 80) return;
+    g.save();
+    g.globalAlpha = a.alpha * (a.kind === 'ghost' ? 0.75 + Math.sin(this.t * 3 + a.bob) * 0.12 : 1);
+    // 그림자
+    if (a.kind !== 'ghost' && !a.noShadow) {
+      g.fillStyle = 'rgba(0,0,0,0.35)';
+      g.fillRect(x - 7, y - 1, 14, 2);
+      g.fillRect(x - 5, y, 10, 1);
+    }
+    if (a.flashT > 0) g.filter = 'brightness(3)';
+    if (a.face < 0) {
+      g.translate(x, 0);
+      g.scale(-1, 1);
+      g.drawImage(s.c, -s.ax, y - s.foot - (a.kind === 'ghost' ? Math.round(Math.sin(this.t * 2 + a.bob) * 2) : 0));
+    } else g.drawImage(s.c, x - s.ax, y - s.foot - (a.kind === 'ghost' ? Math.round(Math.sin(this.t * 2 + a.bob) * 2) : 0));
+    g.restore();
+    if (a.bubble) this.drawBubble(g, x, y - (s.foot - 6) - 6, a.bubble.kind);
+    // 등불 빛
+    if (s.meta && s.meta.light && a.light !== false) {
+      const lx = a.face < 0 ? x + (s.ax - s.meta.light[0]) : x - s.ax + s.meta.light[0];
+      a._light = { x: lx, y: y - s.foot + s.meta.light[1], r: a.lightR || 70, col: '#ffcc70', fl: 0.1, screen: true };
+    } else a._light = null;
+  }
+
+  drawBubble(g, x, y, kind) {
+    const txt = { '!': '!', '?': '?', '...': '…', note: '♪', sweat: ';', heart: '♥', anger: '#' }[kind] || kind;
+    g.fillStyle = '#f4ecdc';
+    g.fillRect(x - 6, y - 12, 13, 10);
+    g.fillRect(x - 1, y - 2, 3, 2);
+    g.fillStyle = '#1a1420';
+    g.font = FONT;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(txt, x + 1, y - 7);
+  }
+
+  render() {
+    const g = this.g;
+    const S = this.scene;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, W, H);
+    if (!S) return;
+    let sx = 0, sy = 0;
+    if (this.shakeT > 0) {
+      sx = Math.round(rand(-1, 1) * this.shakeMag);
+      sy = Math.round(rand(-1, 1) * this.shakeMag);
+    }
+    g.setTransform(1, 0, 0, 1, sx, sy);
+    const B = this.built;
+    const camX = Math.round(this.camX);
+    for (const l of B.layers) g.drawImage(l.c, -Math.round(camX * l.f), 0);
+    drawDyn(g, B, camX, this.t, S);
+    // 인물 (뒤 → 앞)
+    const list = [...this.actors.values()].sort((a, b) => (a.z || 0) - (b.z || 0) || a.y - b.y);
+    for (const a of list) this.drawActor(g, a, camX);
+    for (const l of B.fronts) g.drawImage(l.c, -Math.round(camX * l.f), 0);
+    for (const o of this.overlays) o(g, this.t, camX);
+    // 입자
+    for (const p of this.parts) {
+      g.globalAlpha = p.weather ? p.a ?? 0.85 : clamp(p.life * 2, 0, 1);
+      g.fillStyle = p.col;
+      g.fillRect(Math.round(p.x), Math.round(p.y), p.sz, p.sz);
+    }
+    g.globalAlpha = 1;
+    this.drawFx(g);
+    this.drawLighting(g, camX);
+    // 색 필터
+    if (this.filter) {
+      g.save();
+      if (this.filter === 'sepia') {
+        g.globalCompositeOperation = 'color';
+        g.fillStyle = 'rgba(160,120,80,0.85)';
+        g.fillRect(0, 0, W, H);
+        g.globalCompositeOperation = 'multiply';
+        g.fillStyle = 'rgba(255,230,190,0.5)';
+        g.fillRect(0, 0, W, H);
+      } else if (this.filter === 'grey') {
+        g.globalCompositeOperation = 'saturation';
+        g.fillStyle = 'rgba(128,128,128,0.8)';
+        g.fillRect(0, 0, W, H);
+      } else if (this.filter === 'red') {
+        g.globalCompositeOperation = 'multiply';
+        g.fillStyle = 'rgba(255,140,130,1)';
+        g.fillRect(0, 0, W, H);
+      } else if (this.filter === 'cold') {
+        g.globalCompositeOperation = 'multiply';
+        g.fillStyle = 'rgba(190,200,240,1)';
+        g.fillRect(0, 0, W, H);
+      }
+      g.restore();
+    }
+    // 숫자
+    this.drawTexts(g);
+    if (this.flashA > 0) {
+      g.globalAlpha = this.flashA;
+      g.fillStyle = this.flashCol;
+      g.fillRect(-10, -10, W + 20, H + 20);
+      g.globalAlpha = 1;
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  lightsNow(camX) {
+    const B = this.built;
+    const out = [];
+    for (const l of B.lights) {
+      if (l.id && this.hidden.has(l.id)) continue;
+      const k = l.id && this.dimmed.has(l.id) ? this.dimmed.get(l.id) : 1;
+      out.push({ x: l.x - camX * (l.f ?? 1), y: l.y, r: l.r * k, col: l.col, fl: l.fl });
+    }
+    for (const a of this.actors.values()) if (a._light && a.visible && a.alpha > 0.3) out.push(a._light);
+    for (const l of this.extraLights || []) out.push(l);
+    return out;
+  }
+
+  drawLighting(g, camX) {
+    const S = this.scene;
+    let dark = this.darkOverride ?? S.dark ?? 0;
+    dark = clamp(dark + this.darkAdd, 0, 0.95);
+    const lights = this.lightsNow(camX);
+    if (dark > 0.01) {
+      const lg = this.lg;
+      lg.globalCompositeOperation = 'source-over';
+      lg.clearRect(0, 0, W, H);
+      lg.fillStyle = S.darkCol ? rgba(S.darkCol, dark) : `rgba(4,4,12,${dark})`;
+      lg.fillRect(0, 0, W, H);
+      lg.globalCompositeOperation = 'destination-out';
+      for (const l of lights) {
+        const fl = 1 + Math.sin(this.t * 7.3 + l.x) * (l.fl || 0) * 0.5 + Math.sin(this.t * 13.1 + l.y) * (l.fl || 0) * 0.3;
+        const r = Math.max(4, l.r * fl);
+        const gr = lg.createRadialGradient(l.x, l.y, 0, l.x, l.y, r);
+        gr.addColorStop(0, 'rgba(0,0,0,1)');
+        gr.addColorStop(0.45, 'rgba(0,0,0,0.75)');
+        gr.addColorStop(1, 'rgba(0,0,0,0)');
+        lg.fillStyle = gr;
+        lg.fillRect(l.x - r, l.y - r, r * 2, r * 2);
+      }
+      g.drawImage(this.lc, 0, 0);
+    }
+    // 따뜻한 빛 번짐
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    for (const l of lights) {
+      const r = l.r * 0.6;
+      const gr = g.createRadialGradient(l.x, l.y, 0, l.x, l.y, r);
+      gr.addColorStop(0, rgba(l.col || '#ffc060', 0.22 * (0.4 + dark)));
+      gr.addColorStop(1, rgba(l.col || '#ffc060', 0));
+      g.fillStyle = gr;
+      g.fillRect(l.x - r, l.y - r, r * 2, r * 2);
+    }
+    g.restore();
+  }
+
+  drawFx(g) {
+    for (const f of this.fx) {
+      const k = f.t / f.dur;
+      g.save();
+      if (f.type === 'ring') {
+        g.globalAlpha = 1 - k;
+        g.strokeStyle = f.col;
+        g.lineWidth = 2;
+        g.beginPath();
+        g.arc(f.x, f.y, f.r * (0.2 + k), 0, Math.PI * 2);
+        g.stroke();
+      } else if (f.type === 'slash') {
+        g.globalAlpha = 1 - k;
+        g.strokeStyle = f.col;
+        g.lineWidth = 3 - k * 2;
+        g.beginPath();
+        const a0 = -1.2 + k * 0.6;
+        g.arc(f.x - f.dir * 6, f.y, 16, a0 * f.dir + (f.dir < 0 ? Math.PI : 0), (a0 + 1.9) * f.dir + (f.dir < 0 ? Math.PI : 0), f.dir < 0);
+        g.stroke();
+      } else if (f.type === 'beam') {
+        g.globalAlpha = 1 - k;
+        g.strokeStyle = f.col;
+        g.lineWidth = 3 * (1 - k) + 1;
+        g.beginPath();
+        g.moveTo(f.x0, f.y0);
+        g.lineTo(f.x1, f.y1);
+        g.stroke();
+      } else if (f.type === 'pillar') {
+        g.globalAlpha = (1 - k) * 0.8;
+        g.fillStyle = f.col;
+        const w = 18 * (1 - k * 0.5);
+        g.fillRect(f.x - w / 2, 0, w, H);
+      }
+      g.restore();
+    }
+  }
+
+  drawTexts(g) {
+    g.font = FONT;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    for (const t of this.texts) {
+      const k = t.t / t.dur;
+      const y = t.y - 14 * Math.min(1, k * 3) - k * 6;
+      g.globalAlpha = k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1;
+      g.font = t.big ? 'bold 11px Galmuri11, monospace' : FONT;
+      g.fillStyle = '#100c16';
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) g.fillText(t.text, t.x + dx, y + dy);
+      g.fillStyle = t.col;
+      g.fillText(t.text, t.x, y);
+    }
+    g.globalAlpha = 1;
+  }
+}

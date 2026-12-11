@@ -1,0 +1,6 @@
+{
+  "appId": "com.ashnames.game",
+  "appName": "재의 이름",
+  "webDir": "www",
+  "android": { "backgroundColor": "#0b0a12" }
+}

@@ -1,0 +1,300 @@
+// 탐색: 옆으로 걸으며 사람과 사물을 조사합니다.
+import { W, GROUND } from './bg.js';
+import { h, clamp } from './util.js';
+import { sfx } from './audio.js';
+
+const RANGE = 24;
+
+export class Explore {
+  constructor(game) {
+    this.g = game;
+    this.active = false;
+    this.trail = [];
+    this.near = null;
+    this.walkTarget = null;
+    this.pointer = null;
+    this.hsEl = document.getElementById('hotspots');
+    const stage = document.getElementById('stage');
+    stage.addEventListener('pointerdown', (e) => this.pointerDown(e));
+    window.addEventListener('pointermove', (e) => this.pointer && (this.pointer.x = e.clientX));
+    window.addEventListener('pointerup', () => this.pointerUp());
+    window.addEventListener('pointercancel', () => this.pointerUp());
+    const hold = (id, dir) => {
+      const b = document.getElementById(id);
+      b.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.padDir = dir;
+        this.walkTarget = null;
+      });
+      const up = () => this.padDir === dir && (this.padDir = 0);
+      b.addEventListener('pointerup', up);
+      b.addEventListener('pointerleave', up);
+      b.addEventListener('pointercancel', up);
+    };
+    this.padDir = 0;
+    hold('padL', -1);
+    hold('padR', 1);
+    document.getElementById('padAct').addEventListener('click', () => this.interact());
+  }
+
+  get scene() {
+    return this.g.stage.scene;
+  }
+  objects() {
+    const S = this.scene;
+    return (S && S.objects ? S.objects : []).filter((o) => !o.when || this.g.vm.cond(o.when));
+  }
+
+  // 장면에 들어가며 인물 배치
+  enter(sceneId, x, face = 1) {
+    const G = this.g, st = G.stage;
+    const S = G.sceneDef(sceneId);
+    st.clearActors();
+    st.setScene(S, x - W / 2);
+    const P = st.actor('ian', { look: 'ian', kind: 'char', x, face, y: GROUND, z: 10, walking: false, pose: null });
+    P.speed = 72;
+    st.camFollow = 'ian';
+    st.camX = clamp(x - W / 2 + face * 30, 0, Math.max(0, S.width - W));
+    this.trail = [];
+    for (let i = 0; i < 120; i++) this.trail.push(x - face * (120 - i) * 0.5);
+    this.placeFollowers(true);
+    this.refresh();
+    this.active = true;
+    G.state.mode = 'explore';
+    G.state.scene = { id: sceneId, x, face };
+    G.ui.setPlace(S.name || '');
+    G.ui.hud(true);
+  }
+
+  followers() {
+    const S = this.g.state;
+    // 따라다니는 동료: 'on' | 'off' | 'mira,bran'
+    const f = S.v._followers ?? 'on';
+    const list = S.party.filter((p) => p !== 'ian');
+    if (f === 'off') return [];
+    if (f === 'on') return list;
+    const allow = String(f).split(',');
+    return list.filter((p) => allow.includes(p));
+  }
+  placeFollowers(snap) {
+    const st = this.g.stage;
+    const fl = this.followers();
+    for (const id of ['mira', 'bran', 'serin', 'corwin']) {
+      if (!fl.includes(id)) {
+        const a = st.actors.get(id);
+        if (a && a.follower) st.removeActor(id);
+      }
+    }
+    fl.forEach((id, i) => {
+      const a = st.actor(id, { look: this.g.state.look[id] || id, kind: 'char', y: GROUND, z: 9 - i, follower: true });
+      a.pose = null;
+      if (snap) {
+        const P = st.actors.get('ian');
+        a.x = P.x - P.face * (18 + i * 16);
+        a.face = P.face;
+      }
+    });
+  }
+
+  // 장면의 사람 · 사물 갱신 (조건이 바뀌었을 때)
+  refresh() {
+    const st = this.g.stage;
+    const objs = this.objects();
+    const ids = new Set(objs.map((o) => 'o:' + o.id));
+    for (const k of [...st.actors.keys()]) if (k.startsWith('o:') && !ids.has(k)) st.removeActor(k);
+    for (const o of objs) {
+      if (o.kind === 'npc' || o.kind === 'ghost' || o.kind === 'mon') {
+        const a = st.actors.get('o:' + o.id);
+        if (!a) st.actor('o:' + o.id, { look: o.look, kind: o.kind === 'npc' ? 'char' : o.kind, x: o.x, face: o.face || -1, y: GROUND + (o.dy || 0), z: 5, alpha: 1, pose: o.pose || null, light: o.light });
+      }
+    }
+    this.placeFollowers(false);
+  }
+
+  pointerDown(e) {
+    if (!this.active || this.g.busy()) return;
+    const [sx] = this.g.ui.toStage(e.clientX, e.clientY);
+    const wx = sx + this.g.stage.camX;
+    // 사물을 눌렀으면 그쪽으로 걸어가서 조사
+    let best = null, bd = 18;
+    for (const o of this.objects()) {
+      const d = Math.abs(o.x - wx);
+      if (d < bd && o.kind !== 'deco') {
+        bd = d;
+        best = o;
+      }
+    }
+    if (best) {
+      this.walkTarget = { x: best.x, obj: best };
+      return;
+    }
+    this.pointer = { x: e.clientX, t: performance.now() };
+    this.walkTarget = { x: wx };
+  }
+  pointerUp() {
+    if (this.pointer) {
+      this.pointer = null;
+    }
+  }
+
+  interact(o = this.near) {
+    if (!this.active || !o || this.g.busy()) return;
+    const st = this.g.stage;
+    const P = st.actors.get('ian');
+    P.walking = false;
+    this.walkTarget = null;
+    this.padDir = 0;
+    P.face = o.x >= P.x ? 1 : -1;
+    const a = st.actors.get('o:' + o.id);
+    if (a && o.kind !== 'mon' && !o.noTurn) a.face = P.x >= a.x ? 1 : -1;
+    sfx(o.kind === 'exit' ? 'step' : 'tick');
+    this.g.state.v['seen_' + o.id] = true;
+    this.g.runScript(o.run);
+  }
+
+  key(e) {
+    if (!this.active) return false;
+    if (['e', ' ', 'enter', 'z'].includes(e.key.toLowerCase())) {
+      this.interact();
+      return true;
+    }
+    return false;
+  }
+
+  update(dt) {
+    const G = this.g, st = G.stage, S = this.scene;
+    const P = st.actors.get('ian');
+    if (!this.active || !P || !S) {
+      this.hsEl.innerHTML = '';
+      return;
+    }
+    const busy = G.busy();
+    let dir = 0;
+    if (!busy) {
+      if (G.input.down('arrowleft', 'a')) dir = -1;
+      else if (G.input.down('arrowright', 'd')) dir = 1;
+      else if (this.padDir) dir = this.padDir;
+      if (dir) this.walkTarget = null;
+      if (this.pointer) {
+        const [sx] = G.ui.toStage(this.pointer.x, 0);
+        this.walkTarget = { x: sx + st.camX };
+      }
+    }
+    let moving = false;
+    if (!busy && dir) {
+      P.x += dir * P.speed * dt;
+      P.face = dir;
+      moving = true;
+    } else if (!busy && this.walkTarget) {
+      const d = this.walkTarget.x - P.x;
+      if (Math.abs(d) < 3 || (this.walkTarget.obj && Math.abs(d) < RANGE * 0.6)) {
+        const o = this.walkTarget.obj;
+        this.walkTarget = null;
+        if (o) {
+          this.near = o;
+          this.interact(o);
+        }
+      } else {
+        P.x += Math.sign(d) * P.speed * dt;
+        P.face = Math.sign(d);
+        moving = true;
+      }
+    }
+    P.x = clamp(P.x, 12, S.width - 12);
+    P.walking = moving;
+    if (moving) {
+      sfx('step');
+      const last = this.trail[this.trail.length - 1];
+      if (Math.abs(P.x - last) >= 0.5) {
+        this.trail.push(P.x);
+        if (this.trail.length > 200) this.trail.shift();
+      }
+    }
+    // 동료가 뒤따라 걸음
+    this.followers().forEach((id, i) => {
+      const a = st.actors.get(id);
+      if (!a || a.walking) return;
+      const idx = Math.max(0, this.trail.length - 1 - (i + 1) * 34);
+      const tx = this.trail[idx];
+      const d = tx - a.x;
+      if (Math.abs(d) > 1.5) {
+        a.x += Math.sign(d) * Math.min(Math.abs(d), P.speed * 1.1 * dt);
+        a.face = Math.sign(d);
+        a._moving = true;
+      } else a._moving = false;
+      a.pose = a._moving ? 'walk' + (Math.floor(st.t * 8 + i) % 4) : null;
+    });
+    G.state.scene.x = Math.round(P.x);
+    G.state.scene.face = P.face;
+    // 가까운 사물
+    let near = null, nd = RANGE;
+    if (!busy)
+      for (const o of this.objects()) {
+        if (o.kind === 'deco') continue;
+        const d = Math.abs(o.x - P.x);
+        if (d < nd) {
+          nd = d;
+          near = o;
+        }
+      }
+    this.near = near;
+    this.renderHotspots(busy);
+  }
+
+  renderHotspots(busy) {
+    const st = this.g.stage;
+    const el = this.hsEl;
+    const pad = document.getElementById('padAct');
+    pad.classList.toggle('dim', !this.near);
+    if (busy) {
+      if (el.childElementCount) el.innerHTML = '';
+      this._hsKey = '';
+      return;
+    }
+    const o = this.near;
+    const key = o ? o.id + ':' + Math.round(o.x - st.camX) : '';
+    if (key === this._hsKey) return;
+    this._hsKey = key;
+    el.innerHTML = '';
+    if (!o) return;
+    const top = o.kind === 'exit' ? GROUND - 40 : o.kind === 'spot' ? GROUND - (o.h || 36) : GROUND - (o.h || 46);
+    const [x, y] = this.g.ui.toScreen(o.x - st.camX, top);
+    const verb = o.verb || (o.kind === 'npc' || o.kind === 'ghost' ? '대화' : o.kind === 'exit' ? '이동' : '조사');
+    const b = h('button', { class: 'hs', html: `<b>${verb}</b>${o.label || ''}` });
+    b.style.left = x + 'px';
+    b.style.top = y + 'px';
+    b.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.interact(o);
+    });
+    el.append(b);
+  }
+
+  // 아직 조사하지 않은 곳에 작은 반짝임
+  drawMarks(g, t) {
+    if (!this.active || this.g.busy()) return;
+    const st = this.g.stage;
+    for (const o of this.objects()) {
+      if (o.kind === 'deco' || o.kind === 'exit') {
+        if (o.kind === 'exit') {
+          const x = Math.round(o.x - st.camX);
+          const a = 0.5 + Math.sin(t * 4) * 0.3;
+          g.globalAlpha = a;
+          g.fillStyle = '#f0b860';
+          const d = o.dir || (o.x < 100 ? -1 : 1);
+          for (let i = 0; i < 3; i++) g.fillRect(x + d * i * 2, GROUND - 14 - i + (d < 0 ? 0 : 0), 2, 1 + i * 2);
+          g.globalAlpha = 1;
+        }
+        continue;
+      }
+      if (this.g.state.v['seen_' + o.id] && !o.always) continue;
+      const x = Math.round(o.x - st.camX);
+      const y = GROUND - (o.kind === 'spot' ? (o.h || 30) : (o.h || 46)) - 6 + Math.round(Math.sin(t * 3 + o.x) * 2);
+      g.fillStyle = '#100c16';
+      g.fillRect(x - 2, y - 1, 5, 7);
+      g.fillStyle = o.kind === 'spot' ? '#9ac0ff' : '#f0b860';
+      g.fillRect(x - 1, y, 3, 3);
+      g.fillRect(x - 1, y + 4, 3, 1);
+    }
+  }
+}
