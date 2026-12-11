@@ -248,6 +248,9 @@ export class Explore {
     const el = this.hsEl;
     const pad = document.getElementById('padAct');
     pad.classList.toggle('dim', !this.near);
+    // 단추 글자를 가까운 것에 맞춤 (대화 · 조사 · 이동)
+    const pv = this.near ? this.verbOf(this.near) : '조사';
+    if (pad.textContent !== pv) pad.textContent = pv;
     if (busy) {
       if (el.childElementCount) el.innerHTML = '';
       this._hsKey = '';
@@ -261,7 +264,7 @@ export class Explore {
     if (!o) return;
     const top = o.kind === 'exit' ? GROUND - 40 : o.kind === 'spot' ? GROUND - (o.h || 36) : GROUND - (o.h || 46);
     const [x, y] = this.g.ui.toScreen(o.x - st.camX, top);
-    const verb = o.verb || (o.kind === 'npc' || o.kind === 'ghost' ? '대화' : o.kind === 'exit' ? '이동' : '조사');
+    const verb = this.verbOf(o);
     const b = h('button', { class: 'hs', html: `<b>${verb}</b>${o.label || ''}` });
     b.style.left = x + 'px';
     b.style.top = y + 'px';
@@ -270,6 +273,13 @@ export class Explore {
       this.interact(o);
     });
     el.append(b);
+    // 화면 밖으로 잘리지 않게 (화면 끝의 출구 이름표)
+    const r = b.getBoundingClientRect(), vw = window.innerWidth;
+    if (r.left < 4) b.style.left = x + (4 - r.left) + 'px';
+    else if (r.right > vw - 4) b.style.left = x - (r.right - vw + 4) + 'px';
+  }
+  verbOf(o) {
+    return o.verb || (o.kind === 'npc' || o.kind === 'ghost' ? '대화' : o.kind === 'exit' ? '이동' : '조사');
   }
 
   // 아직 조사하지 않은 곳에 작은 반짝임
@@ -284,7 +294,8 @@ export class Explore {
           g.globalAlpha = a;
           g.fillStyle = '#f0b860';
           const d = o.dir || (o.x < 100 ? -1 : 1);
-          for (let i = 0; i < 3; i++) g.fillRect(x + d * i * 2, GROUND - 14 - i + (d < 0 ? 0 : 0), 2, 1 + i * 2);
+          // 가는 쪽을 가리키는 화살표 (끝이 뾰족)
+          for (let i = 0; i < 4; i++) g.fillRect(x + d * i * 2, GROUND - 16 + i, 2, 7 - i * 2);
           g.globalAlpha = 1;
         }
         continue;
@@ -297,6 +308,16 @@ export class Explore {
       g.fillStyle = o.kind === 'spot' ? '#9ac0ff' : '#f0b860';
       g.fillRect(x - 1, y, 3, 3);
       g.fillRect(x - 1, y + 4, 3, 1);
+      // 반짝임
+      const tw = Math.sin(t * 5 + o.x * 0.7);
+      if (tw > 0.55) {
+        g.globalAlpha = (tw - 0.55) * 2.2;
+        g.fillStyle = '#fff6d0';
+        g.fillRect(x, y - 3, 1, 2);
+        g.fillRect(x + 3, y + 1, 2, 1);
+        g.fillRect(x - 4, y + 1, 2, 1);
+        g.globalAlpha = 1;
+      }
     }
   }
 }

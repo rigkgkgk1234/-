@@ -1154,3 +1154,24 @@ body.portrait #bcmd {
 body.portrait #bcmd {
   max-height: calc(100vh - var(--sy) - var(--sh) - var(--fs) * 2.9 - 12px - var(--sab));
 }
+
+/* 가로 화면: 전투 메시지는 일행 위쪽에 — 오른쪽 위 명령 패널에 가리지 않게 */
+body:not(.portrait) #bmsg {
+  top: calc(var(--sy) + var(--sh) * 0.4);
+  left: calc(var(--sx) + var(--sw) * 0.3);
+  max-width: calc(var(--sw) * 0.5);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 세로 화면: 좁은 일행 칸에서 재 칸(○)이 잘리지 않게 줄을 나눔 */
+body.portrait .pm .meta {
+  flex-wrap: wrap;
+  white-space: normal;
+  gap: 0 0.5em;
+}
+body.portrait .pm .meta > span {
+  white-space: nowrap;
+}
+body.portrait #bmsg {
+  top: calc(var(--sy) + var(--sh) * 0.34);
+}

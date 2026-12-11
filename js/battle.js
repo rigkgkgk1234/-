@@ -3,7 +3,7 @@ import { Battle } from './battle_core.js';
 import { ENCOUNTERS, SKILLS, HEROES } from './data/battle.js';
 import { GROUND } from './bg.js';
 import { monster, portrait } from './art.js';
-import { $, h, esc, makeCanvas, sleep, clamp, lerp } from './util.js';
+import { $, h, esc, makeCanvas, sleep, clamp, lerp, onTap } from './util.js';
 import { sfx, playMusic, currentMusic } from './audio.js';
 import { ITEMS } from './state.js';
 import { josa } from './ui.js';
@@ -15,8 +15,8 @@ const ESLOTS = [[294, 3], [332, -6], [370, 4], [408, -5], [446, 2]];
 const HUGE_X = 384;
 
 const TUT = {
-  basic: ['전투의 기본', '위쪽 줄은 *행동 순서*입니다. 빠른 쪽이 더 자주 움직입니다.\n\n적의 머리 위 표시는 *다음에 할 행동*입니다. 누구를 노리는지 보고 대비하세요. 빨간 !! 는 강한 공격입니다.\n\n기본 공격은 일행이 함께 쓰는 *빛*을 1 모읍니다. 강한 기술은 빛을 씁니다.\n\n재그림자에게 맞으면 *재*가 쌓입니다. 다섯 칸이 차면 *잠식*되어 큰 피해를 입고 한 차례 쉬게 됩니다.\n\n*방어*는 받는 피해를 절반으로 줄이고 빛을 1 모읍니다.'],
-  mira: ['함께 싸우기', '미라의 *등불 휘두르기*는 재그림자에게 특히 아픕니다.\n\n*따스한 빛*은 체력을 돌려주고 쌓인 재를 털어냅니다.\n\n이안의 *수호*로 적이 노리는 동료를 대신 막을 수 있습니다.\n\n오른쪽 위 *자동* 단추를 누르면 일행이 알아서 싸웁니다. 전투가 어려우면 설정에서 *이야기 난이도*로 바꿀 수 있습니다.'],
+  basic: ['전투의 기본', '위쪽 줄은 *행동 순서*입니다. 빠른 쪽이 더 자주 움직입니다.\n\n적의 머리 위 표시는 *다음에 할 행동*과 노리는 대상입니다. 빨갛게 깜박이는 칼 표시는 강한 공격이니 대비하세요.\n\n기본 공격은 일행이 함께 쓰는 *빛*을 1 모읍니다. 강한 기술은 빛을 씁니다.\n\n재그림자에게 맞으면 이름 옆의 *재* 칸(○)이 채워집니다. 칸이 모두 차면 *잠식*되어 큰 피해를 입고 한 차례 쉬게 됩니다.\n\n*방어*는 받는 피해를 절반으로 줄이고 빛을 1 모읍니다.'],
+  mira: ['함께 싸우기', '미라의 *등불 휘두르기*는 재그림자에게 특히 아픕니다.\n\n*따스한 빛*은 체력을 돌려주고 쌓인 재를 털어냅니다.\n\n이안의 *수호*로 적이 노리는 동료를 대신 막을 수 있습니다.\n\n빛 막대 곁의 *자동* 단추를 누르면 일행이 알아서 싸웁니다. 전투가 어려우면 설정에서 *이야기 난이도*로 바꿀 수 있습니다.'],
 };
 
 export class BattleView {
@@ -278,7 +278,7 @@ export class BattleView {
     box.append(h('div', { class: 'who', text: `${u.name}의 차례` }));
     const add = (label, cost, fn, ok = true) => {
       const b = h('button', { class: 'sk', disabled: !ok }, h('span', { text: label }), cost ? h('span', { class: 'c' + (cost[0] === '+' ? ' gain' : ''), text: cost }) : '');
-      b.addEventListener('click', () => {
+      onTap(b, () => {
         sfx('click');
         fn();
       });
@@ -300,7 +300,7 @@ export class BattleView {
     for (const k of B.consumables()) {
       const it = ITEMS[k];
       const b = h('button', { class: 'sk' }, h('span', { text: it.name }), h('span', { class: 'c', text: '×' + B.items[k] }));
-      b.addEventListener('click', () => {
+      onTap(b, () => {
         sfx('click');
         this.pickTarget(u, null, k);
       });
@@ -310,7 +310,7 @@ export class BattleView {
   }
   backBtn(u) {
     const b = h('button', { class: 'sk back', text: '← 뒤로' });
-    b.addEventListener('click', () => {
+    onTap(b, () => {
       sfx('cancel');
       this.menu(u);
     });
@@ -338,14 +338,14 @@ export class BattleView {
         const intent = t.side === 'e' && t.intent ? this.intentText(t) : '';
         const st = this.statusText(t);
         const b = h('button', { class: 'sk' }, h('span', { html: `${esc(B.label(t))} <small style="color:var(--dim)">${t.hp}/${t.maxHp}${st ? ' · ' + esc(st) : ''}</small>` }), h('span', { class: 'c', style: { color: 'var(--dim)' }, text: intent }));
-        b.addEventListener('click', () => go(t));
+        onTap(b, () => go(t));
         box.append(b);
         this.targets.set(t.uid, () => go(t));
       }
       this.markTargets(list);
     } else {
       const b = h('button', { class: 'sk', style: { justifyContent: 'center', color: 'var(--amber)' }, text: '사용' });
-      b.addEventListener('click', () => go(null));
+      onTap(b, () => go(null));
       box.append(b);
     }
     this.backBtn(u);
@@ -454,7 +454,7 @@ export class BattleView {
         h('div', { class: 'hp', html: `<i class="${r < 0.3 ? 'low' : ''}" style="width:${r * 100}%"></i>${sh ? `<b style="right:auto;width:${sh * 100}%"></b>` : ''}` }),
         h('div', { class: 'meta', html: `<span>${u.hp}/${u.maxHp}</span><span class="ash">재 ${ash}</span>${this.statusText(u) ? `<span class="st">${esc(this.statusText(u))}</span>` : ''}` })
       );
-      if (this.tgtSet && this.tgtSet.has(u.uid)) el.addEventListener('click', () => this.targets && this.targets.get(u.uid)());
+      if (this.tgtSet && this.tgtSet.has(u.uid)) onTap(el, () => this.targets && this.targets.get(u.uid)());
       box.append(el);
     }
   }

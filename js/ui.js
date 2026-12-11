@@ -1,5 +1,5 @@
 // 화면 UI: 대화창 · 선택지 · 알림 · 메뉴 · 기록 · 설정 · 타이틀 · 엔딩
-import { $, h, esc, makeCanvas, clamp, fmtTime } from './util.js';
+import { $, h, esc, makeCanvas, clamp, fmtTime, onTap } from './util.js';
 import { portrait } from './art.js';
 import { LOOKS, SPEAKERS, EXPR } from './data/looks.js';
 import { TRUST, ITEMS, NAMES, PARTY_INFO } from './state.js';
@@ -68,7 +68,8 @@ export class UI {
       sfx('click');
       this.g.openMenu();
     });
-    $('#note').addEventListener('pointerdown', () => this.closeNote && this.closeNote());
+    // 쪽지는 '눌렀다 뗄 때' 닫음: 누르는 순간 닫으면 손을 떼는 click 이 아래에 새로 뜬 선택지를 누름
+    onTap($('#note'), () => this.closeNote && this.closeNote());
   }
 
   layout() {
@@ -159,6 +160,8 @@ export class UI {
     if (this.skip && !canSkip) {
       this.skip = false;
       this.syncCtl();
+      // 처음 보는 대사에서는 빨리 넘기기가 멈춤 — 왜 꺼졌는지 알려 줌
+      this.toast({ type: 'text', text: '처음 보는 대사라 빨리 넘기기를 멈췄습니다 (설정에서 바꿀 수 있어요)' });
     }
     return new Promise((res) => {
       this.wait = { res, t: 0, canSkip };
@@ -288,10 +291,10 @@ export class UI {
         num++;
         b.innerHTML = `<span class="n">${num}</span>${this.formatText(o.text)}`;
         b.dataset.k = o.k;
-        b.addEventListener('click', () => this.pickChoice(o.k));
+        onTap(b, () => this.pickChoice(o.k));
       } else {
         b.innerHTML = `<span class="n">🔒</span>${this.formatText(o.text)}<span class="lk">${esc(o.lock)}</span>`;
-        b.addEventListener('click', () => sfx('deny'));
+        onTap(b, () => sfx('deny'));
       }
       list.append(b);
     });

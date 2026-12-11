@@ -67,6 +67,18 @@ export function rgba(hex, a) {
 
 // ───── DOM ─────
 export const $ = (s, el = document) => el.querySelector(s);
+// 이 단추 위에서 누르기 시작했을 때만 반응 — 앞 화면(쪽지 · 대사)을 누른 손가락이
+// 그 자리에 새로 나타난 선택지 · 명령을 함께 누르지 않게. (키보드로 누른 click 은 detail 0)
+export function onTap(el, fn) {
+  let armed = false;
+  el.addEventListener('pointerdown', () => (armed = true));
+  el.addEventListener('click', (e) => {
+    if (!armed && e.detail !== 0) return;
+    armed = false;
+    fn(e);
+  });
+  return el;
+}
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
