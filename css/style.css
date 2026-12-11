@@ -320,78 +320,30 @@ button {
 }
 
 /* ───── 선택지 ───── */
-/* 튜토리얼 쪽지처럼 화면을 어둡게 하고 가운데에 띄우는 창.
-   가로 화면은 대화창 위쪽 자리의 가운데에 — 다 들어가지 않으면(.over) 화면 가운데에 */
 #choices {
   position: fixed;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: calc(var(--sat) + 10px) calc(var(--sar) + 10px) calc(100vh - var(--sy) - var(--sh) + var(--sh) * 0.3) calc(var(--sal) + 10px);
-  background: rgba(0, 0, 0, 0.5);
-  pointer-events: auto;
-  z-index: 5;
-  animation: cfade 0.2s both;
-}
-#choices.over,
-body.portrait #choices {
-  padding-bottom: calc(var(--sab) + 10px);
-}
-@keyframes cfade {
-  from {
-    background: rgba(0, 0, 0, 0);
-  }
-}
-.cwin {
-  width: min(92vw, 32em);
-  max-height: 100%;
-  overflow-y: auto;
-  overflow-x: hidden;
-  touch-action: pan-y;
+  left: calc(var(--sx) + var(--sw) * 0.15);
+  width: calc(var(--sw) * 0.7);
+  bottom: calc(100vh - var(--sy) - var(--sh) + var(--sh) * 0.3);
+  max-height: calc(var(--sh) * 0.7 - var(--sat) - 0.8em);
   display: flex;
   flex-direction: column;
-  gap: 0.6em;
-  background: #e8dcc0;
-  color: #3a2a20;
-  padding: 1.1em 1.3em 1.2em;
-  border: 3px solid #8a6a44;
-  box-shadow: 0 0 0 3px #2a1e14, 0 8px 30px #000;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-  animation: optin 0.25s both;
-}
-body.portrait .cwin {
-  padding: 1em 1em 1.1em;
+  gap: 0.45em;
+  pointer-events: auto;
+  z-index: 5;
 }
 #cprompt {
-  font-weight: bold;
-  color: #5a3a24;
-  line-height: 1.55;
-  border-bottom: 1px solid #b8a080;
-  padding-bottom: 0.4em;
+  text-align: center;
+  color: var(--gold);
+  text-shadow: 0 1px 0 #000, 0 0 8px #000;
+  font-size: 0.9em;
 }
 #cprompt:empty {
   display: none;
 }
-/* 고르기 전에 앞 대사를 다시 보거나 저장할 수 있게 */
-.cfoot {
-  display: flex;
-  justify-content: flex-end;
-  gap: 1.4em;
-}
-.cfoot button {
-  font-size: 0.75em;
-  color: #8a6a44;
-  padding: 0.15em 0;
-  border-bottom: 1px dotted #b8a080;
-}
-.cfoot button:hover {
-  color: #5a3a24;
-}
 #ctimer {
-  height: 5px;
-  background: rgba(58, 42, 32, 0.2);
+  height: 4px;
+  background: rgba(0, 0, 0, 0.6);
   display: none;
 }
 #ctimer.on {
@@ -448,35 +400,6 @@ body.portrait .cwin {
 .opt.seen {
   color: #b8b0bc;
 }
-/* 팝업(종이) 위의 선택지 */
-.cwin .opt {
-  background: rgba(255, 250, 236, 0.6);
-  border: 1px solid #b8a080;
-  box-shadow: none;
-  color: #3a2a20;
-}
-.cwin .opt .n {
-  color: #a0602a;
-}
-.cwin .opt.sel,
-.cwin .opt:hover {
-  background: #fff6e0;
-  border-color: #8a5a30;
-}
-.cwin .opt.seen {
-  color: #6e5a48;
-}
-.cwin .opt.locked {
-  color: #9a8a78;
-  background: rgba(58, 42, 32, 0.05);
-}
-.cwin .opt.locked:hover {
-  background: rgba(58, 42, 32, 0.05);
-  border-color: #b8a080;
-}
-.cwin .opt .lk {
-  color: #8a6a44;
-}
 @keyframes optin {
   from {
     opacity: 0;
@@ -492,7 +415,7 @@ body.portrait .cwin {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  z-index: 4; /* 선택지 창(5) 아래 — 창이 떠 있으면 뒤로 비침 */
+  z-index: 20;
 }
 .toast {
   display: flex;
@@ -1177,6 +1100,31 @@ body.portrait #portrait {
 }
 body.portrait #dbox {
   min-height: 8em;
+}
+body.portrait #choices {
+  bottom: auto;
+  top: calc(var(--sy) - 0.8em);
+  transform: translateY(-100%);
+  left: calc(10px + var(--sal));
+  width: calc(100vw - 20px - var(--sal) - var(--sar));
+  max-height: calc(var(--sy) - var(--sat) - 1.4em);
+}
+/* 선택지가 많아 제자리에 다 들어가지 않을 때: 무대와 대화창 위로 겹쳐 펼침 */
+#choices.over {
+  bottom: calc(100vh - var(--sy) - var(--sh) + 6px);
+  max-height: calc(var(--sh) - var(--sat) - 12px);
+  background: rgba(5, 4, 10, 0.86);
+  box-shadow: 0 0 0 6px rgba(5, 4, 10, 0.86);
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 1px 6px 1px 1px;
+  touch-action: pan-y;
+}
+body.portrait #choices.over {
+  top: calc(var(--sat) + 10px);
+  bottom: auto;
+  transform: none;
+  max-height: calc(100vh - var(--sat) - var(--sab) - 20px);
 }
 body.portrait #walkpad {
   top: auto;

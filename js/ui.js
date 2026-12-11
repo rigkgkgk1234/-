@@ -63,15 +63,6 @@ export class UI {
       else if (a === 'menu') this.g.openMenu();
       this.syncCtl();
     });
-    // 선택지 창 아래의 '대사 기록' · '메뉴'
-    $('#choices .cfoot').addEventListener('click', (e) => {
-      const b = e.target.closest('button');
-      if (!b) return;
-      if (b.dataset.a === 'log') {
-        sfx('click');
-        this.openBacklog();
-      } else this.g.openMenu();
-    });
     $('#btnMenu').addEventListener('click', () => {
       sfx('click');
       this.g.openMenu();
@@ -308,14 +299,12 @@ export class UI {
       }
       list.append(b);
     });
-    // 가로 화면: 대화창 위 자리에 다 들어가지 않으면 화면 가운데로 (.over)
+    // 제자리(세로: 무대 위 빈자리, 가로: 대화창 위)에 다 들어가지 않으면 더 넓게 펼침
     // (나타나는 움직임의 transform 은 빼고 재려고 offsetHeight 로 계산)
     box.classList.remove('over');
-    const win = box.firstElementChild, ws = getComputedStyle(win);
-    const kids = [...win.children].filter((c) => c.offsetHeight > 0);
-    const need = kids.reduce((a, c) => a + c.offsetHeight, 0) + (parseFloat(ws.rowGap) || 0) * Math.max(0, kids.length - 1);
-    if (need > win.clientHeight - parseFloat(ws.paddingTop) - parseFloat(ws.paddingBottom) + 1) box.classList.add('over');
-    win.scrollTop = 0;
+    const bs = getComputedStyle(box), kids = [...box.children].filter((c) => c.offsetHeight > 0);
+    const need = kids.reduce((a, c) => a + c.offsetHeight, 0) + (parseFloat(bs.rowGap) || 0) * Math.max(0, kids.length - 1);
+    if (need > parseFloat(bs.maxHeight) + 1) box.classList.add('over');
     sfx('choice');
     return new Promise((res) => {
       this.choice = { res, opts, timed: n.timed, left: n.timed || 0, sel: -1 };
