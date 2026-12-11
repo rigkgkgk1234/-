@@ -1235,13 +1235,23 @@ body.portrait .sk {
 #ui.inbattle #toasts {
   top: calc(var(--sy) + var(--sat) + 76px);
 }
+/* 가로 화면 전투: 알림은 오른쪽으로 (왼쪽은 명령 패널 자리) */
+body:not(.portrait) #ui.inbattle #toasts {
+  top: calc(var(--sy) + var(--sh) * 0.24 + var(--sat));
+  left: auto;
+  right: calc(var(--sx) + 10px + var(--sar));
+  align-items: flex-end;
+}
 
-/* 가로 화면: 명령 패널을 오른쪽 위 하늘에 두 줄로 — 적과 적의 의도가 가려지지 않게 */
+/* 가로 화면: 명령 패널을 왼쪽 위 빈 하늘에 두 줄로 — 적과 적의 의도가 가려지지 않게 */
 body:not(.portrait) #bcmd {
-  top: calc(var(--sy) + var(--sh) * 0.12 + var(--sat));
+  /* 왼쪽 위 빈 하늘 — 빛 표시 · 자동 단추 바로 아래 */
+  top: calc(var(--sy) + var(--sat) + var(--fs) * 3.5 + 16px);
   bottom: auto;
+  left: calc(var(--sx) + 8px + var(--sal));
+  right: auto;
   width: calc(var(--sw) * 0.46);
-  max-height: calc(var(--sh) * 0.36);
+  max-height: calc(var(--sh) * 0.4);
   display: grid;
   grid-template-columns: 1fr 1fr;
   align-content: start;
@@ -1273,11 +1283,11 @@ body.portrait #bcmd {
   max-height: calc(100vh - var(--sy) - var(--sh) - var(--fs) * 2.9 - 12px - var(--sab));
 }
 
-/* 가로 화면: 전투 메시지는 일행 위쪽에 — 오른쪽 위 명령 패널에 가리지 않게 */
+/* 가로 화면: 전투 메시지는 오른쪽 위 하늘에 — 왼쪽 명령 패널에 가리지 않게 */
 body:not(.portrait) #bmsg {
-  top: calc(var(--sy) + var(--sh) * 0.4);
-  left: calc(var(--sx) + var(--sw) * 0.3);
-  max-width: calc(var(--sw) * 0.5);
+  top: calc(var(--sy) + var(--sh) * 0.14 + var(--sat));
+  left: calc(var(--sx) + var(--sw) * 0.74);
+  max-width: calc(var(--sw) * 0.48);
   overflow: hidden;
   text-overflow: ellipsis;
 }
