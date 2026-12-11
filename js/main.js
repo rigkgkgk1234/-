@@ -74,7 +74,7 @@ class Game {
   }
   applySettings() {
     const S = this.meta.settings;
-    setVolumes(S.music, S.sfx);
+    setVolumes(S.music, S.sfx, S.voice);
     document.body.classList.toggle('plainfont', S.font === 'plain');
     this.stage.shakeOn = S.shake;
     this.ui.layout();

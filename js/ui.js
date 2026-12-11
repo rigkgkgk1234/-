@@ -4,7 +4,8 @@ import { portrait } from './art.js';
 import { iconHTML, iconTokens, installIcons } from './icons.js';
 import { LOOKS, SPEAKERS, EXPR } from './data/looks.js';
 import { TRUST, ITEMS, NAMES, PARTY_INFO } from './state.js';
-import { sfx, setVolumes } from './audio.js';
+import { sfx, setVolumes, voiceBlip } from './audio.js';
+import { voiceOf, BY_NAME } from './voice.js';
 
 export function josa(word, a, b) {
   const c = word.charCodeAt(word.length - 1);
@@ -65,7 +66,8 @@ export function dialogHTML(text, n = Infinity) {
   return iconTokens(html);
 }
 
-const VOICE = { ian: 0.85, mira: 1.3, mira0: 1.3, bran: 0.7, serin: 1.1, corwin: 1.0, eda: 1.15, godwin: 0.75, tobi: 1.5, petro: 0.9, ilsa: 1.05, fin: 1.45, kas: 0.8, varek: 0.65, ela: 1.25, oren: 0.7 };
+// 목소리가 나지 않는 글자 (문장 부호 · 빈칸)
+const MUTE = '.,!?…~-—()\'"‘’“”「」『』';
 
 export class UI {
   constructor(game) {
@@ -217,7 +219,9 @@ export class UI {
     const read = this.g.meta.read.has(n.id);
     this.g.meta.markRead(n.id);
     const plain = text.replace(/\*/g, '');
-    this.typing = { full: text, plain, n: 0, shown: -1, speed: SPEEDS[S.textSpeed], pauseT: 0, voice: VOICE[info.look] || 1, blipT: 0 };
+    // 목소리: 외형의 목소리 → 외형 없는 이름(아이 등) → 이름만 있는 사람은 기본 목소리 (해설은 소리 없음)
+    const voice = n.t === 'nar' ? null : info.look || BY_NAME[info.name] || (info.name ? '_default' : null);
+    this.typing = { full: text, plain, n: 0, shown: -1, speed: SPEEDS[S.textSpeed], pauseT: 0, voice, gap: voice ? voiceOf(voice).gap : 0, vT: 9, think: info.think };
     this.dnext.classList.remove('on');
     this.renderTyping();
     const canSkip = this.skip && (read || S.skipUnread);
@@ -298,6 +302,7 @@ export class UI {
     else if (T && paused) {
       // 메뉴 · 기록이 열려 있는 동안에는 글자도 멈춤
     } else if (T) {
+      T.vT += dt;
       if (T.pauseT > 0) T.pauseT -= dt;
       else {
         const before = Math.floor(T.n);
@@ -316,10 +321,16 @@ export class UI {
           }
           if ('.!?…'.includes(ch)) T.pauseT = 0.16;
           else if (ch === ',') T.pauseT = 0.07;
-          T.blipT -= now - before;
-          if (T.blipT <= 0 && ch && ch.trim()) {
-            sfx('blip', T.voice);
-            T.blipT = 3;
+          // 목소리: 새로 찍힌 글자가 있고, 지난 소리에서 그 인물의 간격만큼 지났으면 한 번 (글자 속도와 상관없이 고른 박자)
+          if (T.voice && T.vT >= T.gap - 1e-6) {
+            for (let i = before; i < Math.floor(T.n) && i < T.plain.length; i++) {
+              const c = T.plain[i];
+              if (c.trim() && !MUTE.includes(c)) {
+                voiceBlip(T.voice, { think: T.think });
+                T.vT = 0;
+                break;
+              }
+            }
           }
         }
         if (T.n >= T.plain.length) this.finishTyping();
@@ -668,10 +679,12 @@ export class UI {
         input.value = v;
         input.style.setProperty('--p', v + '%');
         out.textContent = v ? v + '%' : '끔';
-        setVolumes(S.music, S.sfx);
+        setVolumes(S.music, S.sfx, S.voice);
         if (done) {
           this.g.meta.save();
-          if (key === 'sfx') sfx('confirm'); // 효과음은 바뀐 크기로 한 번 들려줌
+          // 효과음 · 목소리는 바뀐 크기로 한 번 들려줌
+          if (key === 'sfx') sfx('confirm');
+          if (key === 'voice') for (let i = 0; i < 4; i++) voiceBlip('ian', {}, 0.03 + i * 0.075);
         }
       };
       input.addEventListener('input', () => set(+input.value, false));
@@ -684,8 +697,9 @@ export class UI {
       set((S[key] ?? 0) * 100, false);
       body.append(h('div', { class: 'row vrow' }, h('span', { text: label }), h('div', { class: 'vctl' }, step(-10), input, step(10), out)));
     };
-    volume('음악', 'music');
+    volume('배경음', 'music');
     volume('효과음', 'sfx');
+    volume('목소리', 'voice');
     seg('글꼴', 'font', [['pixel', '픽셀'], ['plain', '일반']]);
     seg('글자 크기', 'fontSize', [[0.9, '작게'], [1, '보통'], [1.15, '크게']], () => this.layout());
     seg('화면 흔들림', 'shake', [[true, '켬'], [false, '끔']]);

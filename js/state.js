@@ -134,8 +134,9 @@ const ls = {
 export const DEFAULT_SETTINGS = {
   textSpeed: 2, // 0 느림 1 보통 2 빠름 3 즉시
   autoDelay: 1.6,
-  music: 0.8,
-  sfx: 0.9,
+  music: 0.8, // 배경음 (음악 · 환경음)
+  sfx: 0.7,
+  voice: 0.8, // 인물 목소리
   font: 'pixel',
   shake: true,
   skipUnread: false,
@@ -151,6 +152,9 @@ export class Meta {
     } catch {}
     d = d || {};
     this.settings = { ...DEFAULT_SETTINGS, ...(d.settings || {}) };
+    // 예전 기본값(효과음 90%)을 그대로 쓰던 경우 새 기본값(70%)으로 · 목소리 크기는 새로 생김
+    if (d.settings && !d.settings.sv && d.settings.sfx === 0.9) this.settings.sfx = DEFAULT_SETTINGS.sfx;
+    this.settings.sv = 2;
     this.endings = d.endings || {};
     this.chapters = d.chapters || {};
     this.saves = d.saves || {};

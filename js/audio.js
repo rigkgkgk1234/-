@@ -1,9 +1,13 @@
-// WebAudio 합성 음악 · 효과음 · 환경음 (음원 파일 없음)
-let ctx = null, master, musicBus, sfxBus, ambBus, verb, verbSend, noiseBuf;
-const vol = { music: 0.8, sfx: 0.9 };
+// WebAudio 합성 음악 · 효과음 · 환경음 · 목소리 (음원 파일 없음)
+import { makeVoiceKit } from './voice.js';
+
+let ctx = null, master, musicBus, sfxBus, ambBus, voiceBus, verb, verbMusic, verbSfx, noiseBuf, vkit = null;
+const vol = { music: 0.8, sfx: 0.7, voice: 0.8 };
 // 설정 음량(0~1) → 실제 크기: 귀에 고르게 들리도록 제곱 곡선에 배율을 곱함
-// (기본값에서 음악 평균 약 -11 ~ -14 dBFS, 효과음 최고 약 -1 ~ -9 dBFS. 100%로 올려도 0 dBFS를 넘지 않음)
-const MUSIC_K = 1.8, AMB_K = 2.0, SFX_K = 5.0;
+// (100%로 올려도 마지막 리미터가 0 dBFS를 넘지 않게 막음)
+const MUSIC_K = 3.4, AMB_K = 2.6, SFX_K = 5.0, VOICE_K = 0.4;
+// 잔향으로 보내는 양 (악기 · 효과음 쪽 크기에 맞춰 함께 줄어듦 → 음량 0이면 잔향도 0)
+const VERB_MUSIC = 0.3, VERB_SFX = 0.086;
 const curve = (v) => Math.max(0, Math.min(1, v)) ** 2;
 
 export function initAudio() {
@@ -16,29 +20,52 @@ export function initAudio() {
   ctx = new AC();
   // 부드러운 압축 → 마지막에 소리가 찢어지지 않게 막는 리미터
   const limit = ctx.createDynamicsCompressor();
-  limit.threshold.value = -1.2;
+  limit.threshold.value = -2;
   limit.knee.value = 0;
   limit.ratio.value = 20;
   limit.attack.value = 0.002;
   limit.release.value = 0.1;
-  limit.connect(ctx.destination);
+  // 마지막 안전장치: 리미터를 살짝 넘는 순간값만 부드럽게 둥글림 (찢어지는 소리 방지)
+  const safe = ctx.createWaveShaper();
+  const sc = new Float32Array(2049);
+  for (let i = 0; i < sc.length; i++) {
+    const x = i / 1024 - 1, a = Math.abs(x); // 들어오는 값 -1 ~ 1 (넘는 값은 끝값)
+    sc[i] = Math.sign(x) * (a < 0.8 ? a : 0.8 + 0.18 * Math.tanh((a - 0.8) / 0.18));
+  }
+  safe.curve = sc;
+  safe.oversample = '2x';
+  limit.connect(safe);
+  safe.connect(ctx.destination);
   const comp = ctx.createDynamicsCompressor();
-  comp.threshold.value = -14;
+  comp.threshold.value = -12;
   comp.knee.value = 10;
   comp.ratio.value = 4;
   comp.connect(limit);
   master = ctx.createGain();
   master.gain.value = 1;
   master.connect(comp);
+  // 음악: 휴대폰 스피커가 못 내는 맨 아래 저음을 덜어 그만큼 크게 (저음이 천장을 다 차지하지 않게)
   musicBus = ctx.createGain();
-  musicBus.gain.value = curve(vol.music) * MUSIC_K;
-  musicBus.connect(master);
+  const mlow = ctx.createBiquadFilter();
+  mlow.type = 'lowshelf';
+  mlow.frequency.value = 150;
+  mlow.gain.value = -6;
+  musicBus.connect(mlow);
+  mlow.connect(master);
   sfxBus = ctx.createGain();
-  sfxBus.gain.value = curve(vol.sfx) * SFX_K;
   sfxBus.connect(master);
   ambBus = ctx.createGain();
-  ambBus.gain.value = curve(vol.music) * AMB_K;
   ambBus.connect(master);
+  // 목소리: 짧게 톡 튀는 소리라 순간 최고값만 따로 눌러 줌 (음악은 건드리지 않게 목소리 쪽에만)
+  voiceBus = ctx.createGain();
+  const vlim = ctx.createDynamicsCompressor();
+  vlim.threshold.value = -3;
+  vlim.knee.value = 2;
+  vlim.ratio.value = 20;
+  vlim.attack.value = 0.001;
+  vlim.release.value = 0.05;
+  voiceBus.connect(vlim);
+  vlim.connect(limit); // 음악 압축기는 거치지 않음 → 대사가 나와도 음악 크기가 출렁이지 않음
   // 잔향
   verb = ctx.createConvolver();
   const len = ctx.sampleRate * 2.6;
@@ -48,10 +75,12 @@ export function initAudio() {
     for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6);
   }
   verb.buffer = ir;
-  verbSend = ctx.createGain();
-  verbSend.gain.value = 0.35;
-  verbSend.connect(verb);
+  verbMusic = ctx.createGain();
+  verbMusic.connect(verb);
+  verbSfx = ctx.createGain();
+  verbSfx.connect(verb);
   verb.connect(master);
+  applyVol(0);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -63,16 +92,26 @@ export function suspendAudio(on) {
   if (!ctx) return;
   on ? ctx.suspend() : ctx.resume();
 }
-export function setVolumes(m, s) {
+function applyVol(tc) {
+  const set = (node, v) => (tc ? node.gain.setTargetAtTime(v, ctx.currentTime, tc) : (node.gain.value = v));
+  const m = curve(vol.music), s = curve(vol.sfx);
+  set(musicBus, m * MUSIC_K);
+  set(ambBus, m * AMB_K);
+  set(verbMusic, m * MUSIC_K * VERB_MUSIC);
+  set(sfxBus, s * SFX_K);
+  set(verbSfx, s * SFX_K * VERB_SFX);
+  set(voiceBus, curve(vol.voice) * VOICE_K);
+}
+// 배경음(음악 · 환경음) · 효과음 · 목소리 (각 0~1)
+export function setVolumes(m, s, v = vol.voice) {
   vol.music = m;
   vol.sfx = s;
-  if (!ctx) return;
-  musicBus.gain.setTargetAtTime(curve(m) * MUSIC_K, ctx.currentTime, 0.05);
-  ambBus.gain.setTargetAtTime(curve(m) * AMB_K, ctx.currentTime, 0.05);
-  sfxBus.gain.setTargetAtTime(curve(s) * SFX_K, ctx.currentTime, 0.03);
+  vol.voice = v;
+  if (ctx) applyVol(0.04);
 }
 
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+const send = (out) => (out === sfxBus ? verbSfx : verbMusic);
 
 // ───── 악기 ─────
 function env(g, t, a, peak, dur, rel) {
@@ -99,7 +138,7 @@ const INST = {
     lp.connect(g);
     env(g, t, 0.5, v * 0.5, dur, 1.4);
     g.connect(out);
-    g.connect(verbSend);
+    g.connect(send(out));
   },
   pluck(t, f, dur, v, out) {
     const o = ctx.createOscillator(), g = ctx.createGain(), lp = ctx.createBiquadFilter();
@@ -111,7 +150,7 @@ const INST = {
     o.connect(lp).connect(g);
     env(g, t, 0.005, v, 0.02, Math.min(1.4, dur + 0.5));
     g.connect(out);
-    g.connect(verbSend);
+    g.connect(send(out));
     o.start(t);
     o.stop(t + dur + 1.6);
   },
@@ -123,7 +162,7 @@ const INST = {
       o.connect(g);
       env(g, t, 0.004, v * k, 0.01, 1.6 + dur * 0.3);
       g.connect(out);
-      g.connect(verbSend);
+      g.connect(send(out));
       o.start(t);
       o.stop(t + dur + 2);
     }
@@ -150,7 +189,7 @@ const INST = {
     o.connect(g);
     env(g, t, 0.04, v, dur * 0.9, 0.25);
     g.connect(out);
-    g.connect(verbSend);
+    g.connect(send(out));
     o.start(t);
     lfo.start(t);
     o.stop(t + dur + 0.4);
@@ -173,7 +212,7 @@ const INST = {
     bp.connect(g);
     env(g, t, 0.8, v * 0.6, dur, 1.6);
     g.connect(out);
-    g.connect(verbSend);
+    g.connect(send(out));
   },
   kick(t, f, dur, v, out) {
     const o = ctx.createOscillator(), g = ctx.createGain();
@@ -205,7 +244,7 @@ const INST = {
     o.connect(g);
     env(g, t, 0.003, v, 0.02, 0.35);
     g.connect(out);
-    g.connect(verbSend);
+    g.connect(send(out));
     o.start(t);
     o.stop(t + 0.45);
   },
@@ -285,6 +324,8 @@ const TRACKS = {
   capital: { bpm: 70, prog: [C.Dm, C.Gm, C.Bb, C.A], voices: [(cur, bar, st, t, spb) => { if (st === 0) for (const m of cur.T.prog[bar].slice(1)) play('choir', m, t, 15 * spb, 0.11, cur); }, (cur, bar, st, t, spb) => { if (st === 0 || st === 8) play('tom', 90, t, 0, 0.22, cur); }, arpVoice([0, 8], 0.06, 'bell', 24)] },
 };
 
+// 곡마다 크기 맞춤: 조용한 곡을 다른 곡들과 비슷하게 끌어올림
+const TRIM = { memory: 2.0, capital: 1.8, wood: 1.25, grey: 1.25, camp: 1.2, sad: 1.15, night: 1.1, calm: 1.05 };
 let cur = null, fading = [], wantTrack = null;
 function play(inst, m, t, dur, v, track) {
   INST[inst](t, mtof(m), Math.max(0.05, dur), v, track.gain);
@@ -318,7 +359,7 @@ export function playMusic(id, force = false) {
   if (!id || id === 'off' || !TRACKS[id]) return;
   const gain = ctx.createGain();
   gain.gain.value = 0.0001;
-  gain.gain.setTargetAtTime(1, ctx.currentTime + 0.1, 0.6);
+  gain.gain.setTargetAtTime(TRIM[id] || 1, ctx.currentTime + 0.1, 0.6);
   gain.connect(musicBus);
   cur = { id, T: TRACKS[id], gain, step: 0, next: ctx.currentTime + 0.15 };
 }
@@ -407,6 +448,14 @@ export function playAmb(id) {
   lfo.start();
   nodes.push(src, lfo);
   amb = { id, g, nodes, iv };
+}
+
+// ───── 목소리 ─────
+// 인물 id(외형)의 정해진 음을 한 번 냄 (think: 생각하는 말 — 먹먹하게) · when: 몇 초 뒤
+export function voiceBlip(id, opt = {}, when = 0) {
+  if (!ctx || vol.voice <= 0 || ctx.state !== 'running') return;
+  if (!vkit) vkit = makeVoiceKit(ctx, voiceBus);
+  vkit.blip(id, ctx.currentTime + 0.004 + when, opt);
 }
 
 // ───── 효과음 ─────

@@ -70,7 +70,8 @@ GitHub Actions(`.github/workflows/android-apk.yml`)가 푸시마다 Capacitor로
 | 파일 | 역할 |
 | --- | --- |
 | `js/art.js`, `js/bg.js` | 인물 스프라이트·초상화·괴물·배경을 캔버스에 절차적으로 그림 |
-| `js/audio.js` | Web Audio로 배경 음악(장면별 13곡)·환경음·효과음 합성 |
+| `js/audio.js` | Web Audio로 배경 음악(장면별 13곡)·환경음·효과음 합성 (설정에서 배경음·효과음·목소리 크기를 따로 조절) |
+| `js/voice.js` | 인물 목소리: 인물마다 정해진 한 음을 대사 글자가 찍히는 동안 짧게 반복 |
 | `js/script.js`, `js/vm.js` | 대본 언어 해석기와 실행기 (조건 분기, 선택지 잠금, 효과) |
 | `js/story/*.js` | 서장~5장, 엔딩 대본 |
 | `js/battle_core.js` | 전투 규칙 (화면과 분리 — Node에서 시뮬레이션 가능) |
