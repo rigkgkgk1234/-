@@ -27,6 +27,9 @@ jobs:
         run: |
           npx cap add android
           npx cap sync android
+          # 전체화면 유지 · 켜자마자 소리 · 길게 눌러도 진동 없음
+          MA=$(find android/app/src/main/java -name MainActivity.java | head -1)
+          cp native/android/MainActivity.java "$MA"
           # 앱 아이콘 교체
           RES=android/app/src/main/res
           rm -rf $RES/mipmap-anydpi-v26

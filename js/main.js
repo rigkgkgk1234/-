@@ -81,22 +81,38 @@ class Game {
   }
 
   bindSystem() {
-    const unlock = () => initAudio();
-    window.addEventListener('pointerdown', unlock, { capture: true });
-    window.addEventListener('keydown', unlock, { capture: true });
+    const cap = window.Capacitor;
+    // 켜자마자 소리: 앱은 화면을 누르기 전에도 소리를 낼 수 있게 해 두었으므로 바로 켬.
+    // 브라우저가 막으면 첫 터치에 켬 — 휴대폰은 손가락을 뗄 때(pointerup · touchend)에만
+    // 소리를 허락하므로 누를 때 · 뗄 때 모두 시도
+    initAudio();
+    const unlock = (e) => {
+      initAudio();
+      if (e.type !== 'pointerdown') this.wantFullscreen(); // 전체화면도 손을 뗄 때만 허락됨
+    };
+    for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(ev, unlock, { capture: true });
+    // 길게 눌러도 메뉴 · 진동이 나오지 않게 (글 입력칸은 그대로)
+    window.addEventListener('contextmenu', (e) => {
+      if (!e.target.closest || !e.target.closest('input, textarea')) e.preventDefault();
+    });
+    this.fsWanted = true;
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         suspendAudio(true);
         this.saveOnLeave();
-      } else suspendAudio(false);
+      } else {
+        suspendAudio(false);
+        this.fsWanted = true; // 돌아오면 다음 터치에 다시 전체화면
+      }
     });
     window.addEventListener('pagehide', () => this.saveOnLeave());
     setInterval(() => this.meta.flushRead(), 8000);
     // 안드로이드 뒤로 가기
-    const cap = window.Capacitor;
     if (cap && cap.Plugins && cap.Plugins.App) {
       cap.Plugins.App.addListener('backButton', () => this.back());
-      if (cap.Plugins.StatusBar) cap.Plugins.StatusBar.hide().catch(() => {});
+      const hideBar = () => cap.Plugins.StatusBar && cap.Plugins.StatusBar.hide().catch(() => {});
+      hideBar();
+      cap.Plugins.App.addListener('resume', hideBar);
     } else {
       history.pushState({ g: 1 }, '');
       window.addEventListener('popstate', () => {
@@ -106,6 +122,15 @@ class Game {
     }
     if (!cap && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
     if (!('ontouchstart' in window) && !navigator.maxTouchPoints) document.body.classList.add('nomobile');
+  }
+  // 휴대폰 브라우저: 터치하면 전체화면으로 (앱 · 홈 화면에 설치한 경우는 이미 전체화면)
+  wantFullscreen() {
+    if (!this.fsWanted || window.Capacitor || document.body.classList.contains('nomobile')) return;
+    this.fsWanted = false;
+    const el = document.documentElement;
+    if (document.fullscreenElement || !el.requestFullscreen) return;
+    if (matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches) return;
+    el.requestFullscreen({ navigationUI: 'hide' }).catch(() => (this.fsWanted = true));
   }
   // 앱을 내리거나 닫을 때: 탐색 중이면 지금 자리를 자동 저장
   saveOnLeave() {

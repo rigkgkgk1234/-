@@ -63,6 +63,8 @@ python3 -m http.server 8000
 
 GitHub Actions(`.github/workflows/android-apk.yml`)가 푸시마다 Capacitor로 APK를 빌드합니다. Actions 탭의 실행 결과에서 `ash-names-apk` 아티팩트를 내려받으세요.
 
+빌드할 때 Capacitor가 만든 `MainActivity`를 `native/android/MainActivity.java`로 바꿔 넣습니다: 상태 표시줄 · 내비게이션 바를 숨긴 전체화면을 앱으로 돌아올 때마다 다시 적용하고, 켜자마자 소리가 나게 하며, 길게 눌러도 진동하지 않게 합니다.
+
 ## 만든 방식
 
 외부 이미지·음원 없이 **모든 그림과 소리를 코드로 생성**합니다.
