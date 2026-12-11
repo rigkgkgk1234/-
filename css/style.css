@@ -1086,6 +1086,20 @@ body.portrait .title .sub {
   border-color: #c08040;
   box-shadow: 0 0 4px rgba(240, 184, 96, 0.6);
 }
+/* 방금 찬 빛 칸: 잠깐 밝게 반짝임 */
+#light i.new {
+  animation: lightNew 0.5s ease-out;
+}
+@keyframes lightNew {
+  0% {
+    transform: scale(1.6);
+    box-shadow: 0 0 10px 3px rgba(255, 236, 170, 0.95);
+    background: #fffbe8;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
 #bauto.on {
   color: var(--amber);
   border-color: var(--amber);
@@ -1406,6 +1420,16 @@ body:not(.portrait) #bcmd .sk.desc,
 body:not(.portrait) #bcmd .who {
   width: 0;
   min-width: 100%;
+}
+/* 기술 설명 · 대상 고르기: 설명이 세로로 길어지지 않게 패널을 넓게 */
+body:not(.portrait) #bcmd.pick {
+  width: calc(var(--sw) * 0.42);
+  max-width: none;
+}
+body:not(.portrait) #bcmd.pick .sk.desc,
+body:not(.portrait) #bcmd.pick .who {
+  width: auto;
+  min-width: 0;
 }
 body:not(.portrait) #bparty {
   display: grid;

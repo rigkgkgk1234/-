@@ -143,7 +143,14 @@ export class BattleView {
       st.actor('b:' + u.uid, { look: u.look, kind: 'char', x: u.home, y: GROUND + dy, face: 1, z: 10, pose: null, alpha: 1, light: u.id === 'mira' ? undefined : false });
     });
     this.slots = [];
-    for (const u of B.units.filter((x) => x.side === 'e')) this.placeEnemy(u, false);
+    const foes = B.units.filter((x) => x.side === 'e');
+    for (const u of foes) this.placeEnemy(u, false);
+    // 처음 싸울 때: 적이 오른쪽에서 스며 나오며 다가옴 (전투가 툭 시작되지 않게)
+    const intro = tries === 0 ? foes.map((u) => st.actors.get('b:' + u.uid)).filter(Boolean) : [];
+    for (const a of intro) {
+      a.x += 34;
+      a.alpha = 0;
+    }
     if (!st.overlays.includes(this.overlay)) st.overlays.push(this.overlay);
     this.active = true;
     this.el.classList.remove('hidden');
@@ -155,6 +162,12 @@ export class BattleView {
     await ui.fade(false, 350);
     if (gone()) return 'cancelled';
     sfx('whoosh');
+    if (intro.length) {
+      for (const a of intro) a.fade = 2.4;
+      await Promise.all(intro.map((a, i) => sleep(i * 70).then(() => this.tween(a, a.x - 34, 0.45))));
+      await sleep(200);
+      if (gone()) return 'cancelled';
+    }
     // 처음 보는 전투 안내
     if (def.tutorial && !G.meta.seenTutorial[def.tutorial]) {
       G.meta.seenTutorial[def.tutorial] = 1;
@@ -271,6 +284,7 @@ export class BattleView {
       this.cmd = { u, resolve: (c) => {
         this.cmd = null;
         $('#bcmd').innerHTML = '';
+        $('#bcmd').classList.remove('pick');
         this.clearTargets();
         resolve(c);
       }, mode: 'menu' };
@@ -282,6 +296,7 @@ export class BattleView {
     this.cmd.mode = 'menu';
     this.clearTargets();
     box.innerHTML = '';
+    box.classList.remove('pick');
     box.append(h('div', { class: 'who', text: `${u.name}의 차례` }));
     const add = (label, cost, fn, ok = true) => {
       const b = h('button', { class: 'sk', disabled: !ok }, h('span', { text: label }), cost ? h('span', { class: 'c' + (cost[0] === '+' ? ' gain' : ''), text: cost }) : '');
@@ -303,6 +318,7 @@ export class BattleView {
     const B = this.B, box = $('#bcmd');
     this.cmd.mode = 'items';
     box.innerHTML = '';
+    box.classList.remove('pick');
     box.append(h('div', { class: 'who', text: '물건 — 무엇을 쓸까?' }));
     for (const k of B.consumables()) {
       const it = ITEMS[k];
@@ -330,6 +346,7 @@ export class BattleView {
     const desc = S ? S.desc : ITEMS[item].desc;
     this.cmd.mode = 'target';
     box.innerHTML = '';
+    box.classList.add('pick'); // 설명이 읽기 좋게 패널을 넓힘
     box.append(h('div', { class: 'who', text: S ? S.name : ITEMS[item].name }));
     box.append(h('div', { class: 'sk desc', html: this.g.ui.formatText(desc) }));
     const go = (t) => {
@@ -354,6 +371,10 @@ export class BattleView {
       const b = h('button', { class: 'sk tgt', style: { justifyContent: 'center', color: 'var(--amber)' }, text: '사용' });
       onTap(b, () => go(null));
       box.append(b);
+      // 자신 · 모두에게 쓰는 기술도 해당 캐릭터(무대 · 아래 칸)를 눌러 쓸 수 있게
+      const all = tgt === 'allEnemies' ? B.targetable() : tgt === 'allAllies' ? B.party() : [u];
+      this.targets = new Map(all.map((t) => [t.uid, () => go(null)]));
+      this.markTargets(all);
     }
     this.backBtn(u);
   }
@@ -369,17 +390,22 @@ export class BattleView {
     if (!this.active || !this.cmd || !this.targets || this.g.ui.modalOpen()) return;
     const [sx, sy] = this.g.ui.toStage(e.clientX, e.clientY);
     const st = this.g.stage;
-    let best = null, bd = 26;
-    for (const uid of this.targets.keys()) {
-      const a = st.actors.get('b:' + uid);
-      if (!a) continue;
-      const d = Math.abs(a.x - st.camX - sx) + (sy > GROUND + 12 || sy < GROUND - 90 ? 20 : 0);
+    // 그림 크기에 맞춘 판정: 큰 적은 몸 어디를 눌러도, 겹치면 중심이 가까운 쪽.
+    // 대상이 아닌 캐릭터까지 함께 견줘서, 바로 옆 동료를 눌렀는데 내 기술이 쓰이는 일이 없게
+    let best = null, bd = Infinity;
+    for (const u of this.B.units) {
+      const a = st.actors.get('b:' + u.uid);
+      if (!a || u.dead || a.alpha < 0.5) continue;
+      const hw = u.huge ? 62 : u.big ? 32 : 16, top = u.huge ? 136 : u.big ? 72 : 58;
+      const dx = Math.abs(a.x - st.camX - sx);
+      if (dx > hw + 10 || sy < a.y - top || sy > a.y + 18) continue;
+      const d = dx / hw;
       if (d < bd) {
         bd = d;
-        best = uid;
+        best = u.uid;
       }
     }
-    if (best) {
+    if (best && this.targets.has(best)) {
       e.stopPropagation();
       this.targets.get(best)();
     }
@@ -441,10 +467,11 @@ export class BattleView {
     if (d.survive) this.g.ui.setCounter(`버티기 ${Math.min(B.round, d.survive)} / ${d.survive}`);
     else this.g.ui.setCounter('');
   }
-  renderLight() {
+  renderLight(gained = 0) {
     const el = $('#light');
     let s = '<span style="margin-right:4px">빛</span>';
-    for (let i = 0; i < 10; i++) s += `<i class="${i < this.B.light ? 'on' : ''}"></i>`;
+    const L = this.B.light;
+    for (let i = 0; i < 10; i++) s += `<i class="${i < L ? 'on' : ''}${i < L && i >= L - gained ? ' new' : ''}"></i>`;
     el.innerHTML = s;
   }
   renderParty() {
@@ -551,9 +578,10 @@ export class BattleView {
         }
       } else if (this.tgtSet && this.tgtSet.has(u.uid)) {
         const bob = Math.round(Math.sin(t * 6) * 1.5);
+        const oy = this.cur === u ? -7 : 0; // 차례 표시(주황)와 겹치지 않게 위로
         g.fillStyle = '#9ad07a';
-        g.fillRect(x - 1, y - 50 + bob, 3, 3);
-        g.fillRect(x - 2, y - 52 + bob, 5, 2);
+        g.fillRect(x - 1, y - 50 + oy + bob, 3, 3);
+        g.fillRect(x - 2, y - 52 + oy + bob, 5, 2);
       }
       if (u.side === 'p' && this.cur === u && !u.dead) {
         g.fillStyle = '#f0b860';
@@ -743,8 +771,9 @@ export class BattleView {
           st.burst(this.sx(e.u), this.headY(e.u) + 18, '#ffffff', 10, 30, { up: 25, g: -20 });
           break;
         case 'light':
-          this.renderLight();
-          if (e.n > 0) sfx('light', 0.6);
+          // 모인 빛: 새로 찬 칸이 잠깐 반짝이고 작은 소리 (많이 차면 조금 더 크게)
+          this.renderLight(e.n > 0 ? e.n : 0);
+          if (e.n > 0) sfx(e.n >= 2 ? 'light' : 'lightUp', e.n >= 2 ? 0.6 : 1);
           break;
         case 'rest':
           await this.animRest(e.u);
@@ -840,11 +869,11 @@ export class BattleView {
         await sleep(250);
       } else if (e.anim === 'cast' || e.anim === 'guard' || e.tgt === 'ally' || e.tgt === 'self' || e.tgt === 'allAllies') {
         a.pose = e.anim === 'guard' ? 'guard' : 'cast';
-        sfx(e.anim === 'guard' ? 'guard' : 'light');
+        sfx(e.anim === 'guard' ? 'guard' : 'light', 0.7);
         st.ring(a.x - st.camX, a.y - 22, e.anim === 'guard' ? '#a8c8ff' : '#fff6d0', 22, 0.4);
         if (e.tgt === 'allEnemies') {
           for (const t of this.B.targetable()) st.pillar(this.sx(t), '#fff0c0', 0.6);
-          sfx('light');
+          sfx('light', 0.7);
         }
         await sleep(320);
       } else {
@@ -863,7 +892,7 @@ export class BattleView {
         a.pose = 'atk0';
         await sleep(70);
         a.pose = 'atk1';
-        sfx(e.anim === 'lamp' ? 'light' : 'slash');
+        sfx(e.anim === 'lamp' ? 'light' : 'slash', e.anim === 'lamp' ? 0.7 : 1);
       }
     } else {
       // 적

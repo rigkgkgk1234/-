@@ -111,7 +111,7 @@ export function setVolumes(m, s, v = vol.voice) {
 }
 
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
-const send = (out) => (out === sfxBus ? verbSfx : verbMusic);
+const send = (out) => (out === sfxBus || out.isSfx ? verbSfx : verbMusic);
 
 // ───── 악기 ─────
 function env(g, t, a, peak, dur, rel) {
@@ -249,6 +249,23 @@ const INST = {
     o.stop(t + 0.45);
   },
 };
+// 반짝임: 좁은 대역의 잡음이 위로 미끄러지며 사라짐
+function shimmer(t, v, dur) {
+  const s = ctx.createBufferSource();
+  s.buffer = noiseBuf;
+  const f = ctx.createBiquadFilter();
+  f.type = 'bandpass';
+  f.Q.value = 4;
+  f.frequency.setValueAtTime(2400, t);
+  f.frequency.exponentialRampToValueAtTime(6500, t + dur);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(v, t + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+  s.connect(f).connect(g).connect(sfxOut || sfxBus);
+  s.start(t, Math.random() * 1.5);
+  s.stop(t + dur + 0.05);
+}
 function noiseHit(t, v, freq, type, dur, out) {
   const s = ctx.createBufferSource();
   s.buffer = noiseBuf;
@@ -473,12 +490,28 @@ function tone(f, dur, type = 'sine', v = 0.2, when = 0, slide = 0, out) {
   o.frequency.setValueAtTime(f, t);
   if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, f + slide), t + dur);
   env(g, t, 0.005, v, dur * 0.3, dur * 0.7);
-  o.connect(g).connect(out || sfxBus);
+  o.connect(g).connect(out || sfxOut || sfxBus);
   o.start(t);
   o.stop(t + dur + 0.1);
 }
+// p: 크기 배율 ('blip'만 음높이 배율)
+let sfxOut = null;
 export function sfx(name, p = 1) {
   if (!ctx || vol.sfx <= 0) return;
+  sfxOut = sfxBus;
+  if (p !== 1 && name !== 'blip') {
+    sfxOut = ctx.createGain();
+    sfxOut.gain.value = p;
+    sfxOut.connect(sfxBus);
+    sfxOut.isSfx = true;
+  }
+  try {
+    play1(name, p);
+  } finally {
+    sfxOut = sfxBus;
+  }
+}
+function play1(name, p) {
   switch (name) {
     case 'blip':
       if (!gate('blip', 45)) return;
@@ -521,35 +554,35 @@ export function sfx(name, p = 1) {
       tone(1320, 0.15, 'triangle', 0.07, 0.07);
       break;
     case 'name':
-      [659, 784, 988, 1319].forEach((f, i) => INST.bell(ctx.currentTime + i * 0.12, f, 0.3, 0.12, sfxBus));
+      [659, 784, 988, 1319].forEach((f, i) => INST.bell(ctx.currentTime + i * 0.12, f, 0.3, 0.12, sfxOut));
       break;
     case 'card':
-      INST.bell(ctx.currentTime, 294, 1, 0.15, sfxBus);
-      INST.bell(ctx.currentTime + 0.02, 440, 1, 0.1, sfxBus);
+      INST.bell(ctx.currentTime, 294, 1, 0.15, sfxOut);
+      INST.bell(ctx.currentTime + 0.02, 440, 1, 0.1, sfxOut);
       break;
     case 'page':
-      noiseHit(ctx.currentTime, 0.15, 3000, 'bandpass', 0.12, sfxBus);
+      noiseHit(ctx.currentTime, 0.15, 3000, 'bandpass', 0.12, sfxOut);
       break;
     case 'step':
       if (!gate('step', 200)) return;
-      noiseHit(ctx.currentTime, 0.04, 600, 'lowpass', 0.05, sfxBus);
+      noiseHit(ctx.currentTime, 0.04, 600, 'lowpass', 0.05, sfxOut);
       break;
     case 'door':
       tone(120, 0.25, 'square', 0.06, 0, -40);
-      noiseHit(ctx.currentTime, 0.1, 800, 'lowpass', 0.2, sfxBus);
+      noiseHit(ctx.currentTime, 0.1, 800, 'lowpass', 0.2, sfxOut);
       break;
     case 'hit':
       if (!gate('hit', 40)) return;
-      noiseHit(ctx.currentTime, 0.3, 1500, 'bandpass', 0.1, sfxBus);
+      noiseHit(ctx.currentTime, 0.3, 1500, 'bandpass', 0.1, sfxOut);
       tone(160, 0.12, 'square', 0.1, 0, -80);
       break;
     case 'crit':
-      noiseHit(ctx.currentTime, 0.4, 2500, 'bandpass', 0.14, sfxBus);
+      noiseHit(ctx.currentTime, 0.4, 2500, 'bandpass', 0.14, sfxOut);
       tone(220, 0.2, 'sawtooth', 0.1, 0, -150);
       tone(1200, 0.1, 'square', 0.05, 0.02);
       break;
     case 'slash':
-      noiseHit(ctx.currentTime, 0.22, 4000, 'highpass', 0.12, sfxBus);
+      noiseHit(ctx.currentTime, 0.22, 4000, 'highpass', 0.12, sfxOut);
       break;
     case 'heal':
       [523, 659, 784].forEach((f, i) => tone(f, 0.3, 'sine', 0.07, i * 0.07));
@@ -557,23 +590,27 @@ export function sfx(name, p = 1) {
     case 'light':
       [784, 1047, 1319, 1568].forEach((f, i) => tone(f, 0.4, 'sine', 0.06, i * 0.05));
       break;
+    case 'lightUp': // 빛 1칸이 참: 작고 짧은 반짝임 (타격음을 가리지 않게)
+      shimmer(ctx.currentTime, 0.07, 0.16);
+      tone(1760, 0.1, 'sine', 0.022, 0.02);
+      break;
     case 'ash':
-      noiseHit(ctx.currentTime, 0.18, 900, 'bandpass', 0.35, sfxBus);
+      noiseHit(ctx.currentTime, 0.18, 900, 'bandpass', 0.35, sfxOut);
       tone(110, 0.4, 'sawtooth', 0.04, 0, -30);
       break;
     case 'guard':
       tone(330, 0.15, 'square', 0.07);
-      noiseHit(ctx.currentTime, 0.15, 5000, 'highpass', 0.08, sfxBus);
+      noiseHit(ctx.currentTime, 0.15, 5000, 'highpass', 0.08, sfxOut);
       break;
     case 'stun':
       [880, 660, 880, 660].forEach((f, i) => tone(f, 0.06, 'square', 0.04, i * 0.06));
       break;
     case 'death':
-      noiseHit(ctx.currentTime, 0.25, 600, 'lowpass', 0.6, sfxBus);
+      noiseHit(ctx.currentTime, 0.25, 600, 'lowpass', 0.6, sfxOut);
       tone(200, 0.6, 'sine', 0.08, 0, -150);
       break;
     case 'rest':
-      [988, 1319, 1568, 1976].forEach((f, i) => INST.bell(ctx.currentTime + i * 0.09, f, 0.2, 0.07, sfxBus));
+      [988, 1319, 1568, 1976].forEach((f, i) => INST.bell(ctx.currentTime + i * 0.09, f, 0.2, 0.07, sfxOut));
       break;
     case 'miss':
       tone(300, 0.15, 'sine', 0.05, 0, 200);
@@ -588,14 +625,14 @@ export function sfx(name, p = 1) {
       [392, 349, 311, 262].forEach((f, i) => tone(f, 0.4, 'triangle', 0.09, i * 0.22));
       break;
     case 'bell':
-      INST.bell(ctx.currentTime, 196, 2, 0.25, sfxBus);
-      INST.bell(ctx.currentTime, 392, 2, 0.1, sfxBus);
+      INST.bell(ctx.currentTime, 196, 2, 0.25, sfxOut);
+      INST.bell(ctx.currentTime, 392, 2, 0.1, sfxOut);
       break;
     case 'thunder':
-      noiseHit(ctx.currentTime, 0.6, 200, 'lowpass', 1.6, sfxBus);
+      noiseHit(ctx.currentTime, 0.6, 200, 'lowpass', 1.6, sfxOut);
       break;
     case 'boom':
-      noiseHit(ctx.currentTime, 0.7, 300, 'lowpass', 1.0, sfxBus);
+      noiseHit(ctx.currentTime, 0.7, 300, 'lowpass', 1.0, sfxOut);
       tone(80, 0.8, 'sine', 0.2, 0, -40);
       break;
     case 'heart':
@@ -603,10 +640,10 @@ export function sfx(name, p = 1) {
       tone(55, 0.15, 'sine', 0.2, 0.18, -10);
       break;
     case 'whoosh':
-      noiseHit(ctx.currentTime, 0.2, 1200, 'bandpass', 0.4, sfxBus);
+      noiseHit(ctx.currentTime, 0.2, 1200, 'bandpass', 0.4, sfxOut);
       break;
     case 'lamp':
-      [262, 392, 523, 784].forEach((f) => INST.choir(ctx.currentTime, f, 1.5, 0.08, sfxBus));
+      [262, 392, 523, 784].forEach((f) => INST.choir(ctx.currentTime, f, 1.5, 0.08, sfxOut));
       break;
   }
 }

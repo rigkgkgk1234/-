@@ -479,7 +479,6 @@ export class Battle {
       ev.push({ t: 'light', n: -S.cost, total: this.light });
     }
     ev.push({ t: 'act', u, name: S.name, skill: cmd.skill, anim: S.anim, tgt: S.tgt });
-    if (S.gain) this.gainLight(S.gain, ev);
     let tgt = cmd.target ? this.byId(cmd.target) : null;
     const T = this.targetable();
     if (S.tgt === 'enemy' && (!tgt || tgt.dead || tgt.untouchable)) tgt = T[0];
@@ -568,6 +567,8 @@ export class Battle {
         ev.push({ t: 'status', u, text: S.shield ? '빛의 장막' : S.evade ? '연막' : '공격력 상승', all: true, party: true });
         break;
     }
+    // 빛은 행동이 끝난 뒤에 참 (공격이면 맞힌 다음)
+    if (S.gain) this.gainLight(S.gain, ev);
     this.check(ev);
     return ev;
   }

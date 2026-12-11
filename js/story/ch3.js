@@ -23,9 +23,16 @@ export default `
 @if p_corwin
   코윈/미소: 그래도 눈은 녹잖아요. 재는 안 녹지만.
 브란/진지: 눈발이 더 굵어지기 전에, 해 지기 전에 고개를 넘어야 한다.
+눈보라 너머에서 길게 늘어지는 울음소리가 들려온다. 하나, 그리고 또 하나. 점점 가까워진다.
+미라/놀람: 저 소리… 늑대야?
+브란/진지: 재늑대다. 눈 위에 우리 발자국이 너무 또렷하게 남았군.
 @sfx whoosh
 @shake 2 0.4
+@actor ph1 456 -1 kind=mon look=hound fade=in
+@wait 0.5
+브란/분노: 바위를 등져라! 온다!
 @battle pass_hounds
+@hide ph1
 @if serin_fate=='dead' || kas_angry
   @goto ch3_revenge
 @goto ch3_storm
