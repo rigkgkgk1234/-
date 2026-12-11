@@ -13,7 +13,7 @@ import { SCENES } from './data/scenes.js';
 import { SPEAKERS } from './data/looks.js';
 import { STORY_FILES } from './story/index.js';
 import { ENDINGS } from './data/endings.js';
-import { initAudio, suspendAudio, setVolumes, playMusic, playAmb, sfx, currentMusic } from './audio.js';
+import { initAudio, suspendAudio, setVolumes, playMusic, playAmb, sfx, currentMusic, currentAmb } from './audio.js';
 import { GROUND, W } from './bg.js';
 import { warm } from './art.js';
 
@@ -45,8 +45,10 @@ class Game {
     this.followersOn = true;
     this.black = false;
     this.onTitle = true;
-    // 이어 할 지점: 마지막 기록 지점(대본 위치) 또는 탐색 중 대화를 시작하기 직전
+    // 저장할 지점: 지금 보고 있는 대사 · 선택지 · 전투의 시작 (resume)
+    // 그리고 대본이 바뀌어 그 줄을 찾지 못할 때 돌아갈 마지막 기록 지점 · 탐색 지점 (base)
     this.resume = null;
+    this.base = null;
     this.runTok = 0;
     this.stage.overlays.push((g, t) => this.explore.drawMarks(g, t));
     this.applySettings();
@@ -106,7 +108,7 @@ class Game {
   // 앱을 내리거나 닫을 때: 탐색 중이면 지금 자리를 자동 저장
   saveOnLeave() {
     this.meta.flushRead();
-    if (!this.onTitle && !this.loading && this.explore.active && !this.scriptRunning) this.autosave();
+    if (this.saveData()) this.autosave();
     else this.meta.save();
   }
   back() {
@@ -213,6 +215,7 @@ class Game {
     if (this.stale(gen)) return;
     // 아직 만나지 않은 동료는 여정의 기록에 보이지 않게
     if (n.who && SPEAKERS[n.who] === 'bran') this.state.v._met_bran = 1;
+    this.markLine(n);
     await this.ui.say(n);
   }
   async note(n) {
@@ -220,12 +223,16 @@ class Game {
     await this.ensureVisible();
     if (this.stale(gen)) return;
     this.ui.hideDialog();
+    this.markLine(n);
     await this.ui.note(n.title, n.text);
   }
   async choose(n, opts) {
     const gen = this.vm.gen;
     await this.ensureVisible();
     if (this.stale(gen)) return null;
+    this.markLine(n);
+    // 선택지 앞에서는 늘 자동 저장
+    this.autosave();
     return this.ui.choose(n, opts);
   }
   choiceMade() {}
@@ -245,11 +252,16 @@ class Game {
       this.meta.save();
     }
   }
-  async battle(id) {
+  async battle(id, info) {
     const gen = this.vm.gen;
     await this.ensureVisible();
     if (this.stale(gen)) return 'cancelled';
     this.ui.hideDialog();
+    // 전투 중에 저장하면 전투가 시작되기 직전으로
+    if (info && info.pos) {
+      const f = info.pos[info.pos.length - 1];
+      this.resume = this.point('battle', this.story.blocks[f.b][f.i], info.pos, info.snap, info.label);
+    }
     const res = await this.battleView.run(id);
     return res;
   }
@@ -260,13 +272,13 @@ class Game {
     return this.story.labels[l] ? l : this.vm.label;
   }
   checkpoint(pos) {
-    this.resume = { state: this.state.snapshot(), pos, label: this.labelOf(pos), place: '' };
+    this.base = this.resume = { kind: 'cp', state: this.state.snapshot(), pos, label: this.labelOf(pos), place: '' };
     this.autosave();
   }
   async chapter(n, pos) {
     const gen = this.vm.gen;
     const [a, b] = CH_TITLES[n] || ['', ''];
-    this.resume = { state: this.state.snapshot(), pos, label: this.labelOf(pos), place: '' };
+    this.base = this.resume = { kind: 'cp', state: this.state.snapshot(), pos, label: this.labelOf(pos), place: '' };
     this.meta.chapters[n] = { state: this.resume.state, pos, label: this.resume.label };
     this.meta.save();
     this.autosave();
@@ -282,17 +294,100 @@ class Game {
   exploreSnap() {
     const st = this.stage, S = this.state;
     return {
+      kind: 'explore',
       state: S.snapshot(),
       explore: { ...S.scene },
       view: {
-        music: currentMusic(), filter: st.filter, weather: st.weather, darkAdd: st.darkAdd, darkOverride: st.darkOverride,
+        music: currentMusic(), amb: currentAmb(), filter: st.filter, weather: st.weather, darkAdd: st.darkAdd, darkOverride: st.darkOverride,
         hidden: [...st.hidden], dimmed: [...st.dimmed],
       },
       place: this.sceneDef(S.scene.id).name || '',
     };
   }
   markExplore() {
-    if (this.explore.active && !this.scriptRunning) this.resume = this.exploreSnap();
+    if (this.explore.active && !this.scriptRunning) this.base = this.resume = this.exploreSnap();
+  }
+
+  // ───── 대사 단위 저장 ─────
+  // 대본이 바뀌었는지 알아보기 위한 줄의 지문
+  sigOf(n) {
+    if (!n) return { t: '', at: '', tx: '' };
+    const tx = n.text || n.prompt || (n.opts ? n.opts.map((o) => o.text).join('|') : n.args || '');
+    return { t: n.t, at: n.at || n.id || '', tx: String(tx).slice(0, 48) };
+  }
+  // 무대의 지금 모습 (장면 · 인물 · 카메라 · 조명 · 음악)
+  stageSnap() {
+    const st = this.stage, S = this.state;
+    const actors = [];
+    for (const a of st.actors.values()) {
+      if (String(a.id).startsWith('b:')) continue;
+      const o = { ...a };
+      for (const k of ['onArrive', 'bubble', 'flashT', 'hurtT', 'busy', '_moving', 'target']) delete o[k];
+      // 걷는 중이면 도착할 자리에, 나타나는 중 · 사라지는 중이면 끝난 모습으로
+      if (a.walking && typeof a.target === 'number') o.x = a.target;
+      o.walking = false;
+      if (a.fade > 0) o.alpha = 1;
+      if (a.fade < 0) o.alpha = 0;
+      o.fade = 0;
+      actors.push(o);
+    }
+    return {
+      scene: S.scene ? S.scene.id : null, camX: st.camTween ? st.camTween.to : st.camX, camFollow: st.camFollow,
+      filter: st.filter, weather: st.weather, darkAdd: st.darkAdd, darkOverride: st.darkOverride,
+      hidden: [...st.hidden], dimmed: [...st.dimmed], actors,
+      music: currentMusic(), amb: currentAmb(), place: $('#place').textContent,
+    };
+  }
+  // 대사 · 선택지 · 쪽지 · 전투 지점 (pos 는 그 줄을 가리킴)
+  point(kind, node, pos, state, label) {
+    return {
+      kind, state, pos, label, sig: this.sigOf(node), view: this.stageSnap(),
+      ex: this.explore.active ? { ...this.state.scene } : null,
+      fb: this.base,
+    };
+  }
+  markLine(n) {
+    const pos = this.vm.position();
+    pos[pos.length - 1].i -= 1;
+    this.resume = this.point('line', n, pos, this.state.snapshot(), this.vm.label);
+    // 오래 저장하지 않았으면 자동 저장
+    if (this.state.playtime - (this.lastAuto || 0) > 60) this.autosave();
+  }
+  // 저장한 줄이 지금 대본에서도 같은 자리에 있는지 (게임이 업데이트되면 달라질 수 있음)
+  validLine(d) {
+    const pos = d.pos;
+    if (!pos || !pos.length || !d.sig) return false;
+    for (let k = 0; k < pos.length; k++) {
+      const f = pos[k], nodes = this.story.blocks[f.b];
+      if (!nodes || !(f.i >= 0 && f.i < nodes.length + 1)) return false;
+      if (k < pos.length - 1) {
+        // 바깥 단계는 조건 · 선택지 · 부르기 바로 뒤에 멈춰 있어야 함
+        const prev = nodes[f.i - 1];
+        if (!prev || !(prev.t === 'if' || prev.t === 'choice' || (prev.t === 'cmd' && prev.name === 'call'))) return false;
+      }
+    }
+    const f = pos[pos.length - 1], s = this.sigOf(this.story.blocks[f.b][f.i]);
+    return s.t === d.sig.t && s.at === d.sig.at && s.tx === d.sig.tx;
+  }
+  restoreView(v, ex) {
+    const st = this.stage;
+    st.clearActors();
+    if (ex) this.explore.enter(ex.id, ex.x, ex.face);
+    else st.setScene(this.sceneDef(v.scene), v.camX || 0);
+    st.clearActors();
+    for (const a of v.actors || []) st.actors.set(a.id, { ...a, bob: Math.random() * 6 });
+    Object.assign(st, { camX: v.camX || 0, camFollow: v.camFollow || null, camTween: null, filter: v.filter ?? null, darkAdd: v.darkAdd || 0, darkOverride: v.darkOverride ?? null });
+    st.hidden = new Set(v.hidden || []);
+    st.dimmed = new Map(v.dimmed || []);
+    if ((v.weather ?? null) !== st.weather) {
+      st.weather = v.weather ?? null;
+      st.parts = st.parts.filter((p) => !p.weather);
+      if (st.weather) for (let i = 0; i < 60; i++) st.spawnWeather(true);
+    }
+    playMusic(v.music || null);
+    playAmb(v.amb || 'off');
+    this.ui.setPlace(v.place || '');
+    if (!ex) this.ui.hud(false);
   }
   syncCounter() {
     const t = this.state.v._counter;
@@ -302,15 +397,17 @@ class Game {
   autosave() {
     const d = this.saveData();
     if (d) {
+      this.lastAuto = this.state.playtime;
       this.meta.saves.auto = d;
       this.meta.save();
     }
   }
   saveData() {
     const S = this.state;
+    if (this.onTitle || this.onEnding || this.loading) return null;
     const r = this.explore.active && !this.scriptRunning ? this.exploreSnap() : this.resume;
     if (!r) return null;
-    const place = r.place || (this.stage.scene && this.stage.scene.name) || '';
+    const place = r.place || (r.view && r.view.place) || (this.stage.scene && this.stage.scene.name) || '';
     return { ...r, chapter: r.state.chapter, place, playtime: Math.round(S.playtime), time: Date.now() };
   }
   saveTo(slot) {
@@ -344,29 +441,40 @@ class Game {
       await this.ui.fade(true, 500);
       this.cancelRun();
       this.resetView();
-      const pt = d.playtime || 0;
-      this.state.restore(d.state);
-      this.state.playtime = Math.max(pt, this.state.playtime || 0);
+      // 대본이 바뀌어 저장한 줄을 찾을 수 없으면 그 앞의 기록 지점 · 탐색 지점으로
+      let r = d;
+      if (r.sig && !this.validLine(r)) r = r.fb || { state: d.state, pos: null, label: this.labelOf(d.pos) };
+      this.state.restore(r.state);
+      this.state.playtime = Math.max(d.playtime || 0, this.state.playtime || 0);
       this.onTitle = false;
       this.onEnding = false;
       this.ui.screen(null);
       this.black = true;
-      this.resume = { ...d };
-      if (d.explore) {
-        this.cmdExplore([d.explore.id, d.explore.x, d.explore.face]);
-        const v = d.view;
+      this.resume = { ...r };
+      this.base = r.sig ? r.fb || null : this.resume;
+      this.lastAuto = this.state.playtime;
+      if (r.explore) {
+        this.cmdExplore([r.explore.id, r.explore.x, r.explore.face]);
+        const v = r.view;
         if (v) {
           const st = this.stage;
           if (v.music !== undefined && v.music !== currentMusic()) playMusic(v.music);
+          if (v.amb !== undefined) playAmb(v.amb || 'off');
           Object.assign(st, { filter: v.filter ?? null, weather: v.weather ?? null, darkAdd: v.darkAdd || 0, darkOverride: v.darkOverride ?? null });
           st.hidden = new Set(v.hidden || []);
           st.dimmed = new Map(v.dimmed || []);
         }
         this.syncCounter();
-        this.resume = this.exploreSnap();
+        this.base = this.resume = this.exploreSnap();
         await this.ensureVisible();
+      } else if (r.sig) {
+        // 저장한 대사 · 선택지 · 전투부터: 그때의 무대를 그대로 깔고 이어 실행
+        this.restoreView(r.view, r.ex);
+        this.syncCounter();
+        this.runScript(this.story.labels[r.label] ? r.label : this.labelOf(r.pos), r.pos.map((f) => ({ ...f })));
       } else {
         this.syncCounter();
+        const d = r;
         const label = this.story.labels[d.label] ? d.label : this.labelOf(d.pos);
         // 대본이 바뀌어 위치가 맞지 않으면 그 장면의 처음부터
         let pos = this.validPos(d.pos) ? d.pos.map((f) => ({ ...f })) : null;
@@ -501,7 +609,7 @@ class Game {
           this.black = true;
         }
         // 기록 지점 바로 뒤의 장면 이름을 저장 목록에 보여 줌
-        if (this.resume && this.resume.pos && !this.resume.place && S2.name) {
+        if (this.resume && this.resume.kind === 'cp' && !this.resume.place && S2.name) {
           this.resume.place = S2.name;
           this.autosave();
         }
@@ -738,7 +846,7 @@ class Game {
     delete M.saves.auto;
     M.save();
     this.onEnding = true;
-    this.resume = null;
+    this.resume = this.base = null;
     this.explore.active = false;
     this.ui.hud(false);
     this.ui.hideDialog();
@@ -793,9 +901,13 @@ class Game {
     btn('설정', () => (this.ui.closeModal(), this.ui.openSettings()));
     btn('타이틀로', async () => {
       this.ui.closeModal();
-      if (await this.ui.confirm('타이틀로 돌아갈까요? 저장하지 않은 진행은 마지막 자동 저장 지점부터 이어집니다.')) this.toTitle();
+      if (await this.ui.confirm('타이틀로 돌아갈까요? 지금 진행은 자동 저장되어 *이어하기*로 계속할 수 있습니다.')) {
+        this.autosave();
+        this.toTitle();
+      }
     });
-    const sv = this.explore.active && !this.scriptRunning ? '지금 이 자리에서 저장됩니다.' : this.resume && this.resume.explore ? '이 대화를 시작하기 직전이 저장됩니다.' : '대화 중에는 마지막 기록 지점이 저장됩니다.';
+    const R = this.resume;
+    const sv = this.explore.active && !this.scriptRunning ? '지금 이 자리에서 저장됩니다.' : R && R.kind === 'battle' ? '전투가 시작되기 직전이 저장됩니다.' : R && R.kind === 'line' ? '지금 보고 있는 대사부터 다시 시작합니다.' : '마지막 기록 지점이 저장됩니다.';
     body.append(h('p', { style: { fontSize: '0.75em', color: 'var(--dim)', margin: '0.6em 0 0' }, text: `${CH_TITLES[this.state.chapter]?.join(' — ') || ''} · ${fmtTime(this.state.playtime)} · ${sv}` }));
     this.ui.openModal('메뉴', body);
   }
@@ -805,7 +917,7 @@ class Game {
     this.cancelRun();
     this.onTitle = true;
     this.onEnding = false;
-    this.resume = null;
+    this.resume = this.base = null;
     await this.ui.fade(true, 500);
     this.cancelRun();
     this.resetView();
@@ -859,11 +971,12 @@ class Game {
     this.cancelRun();
     this.resetView();
     this.state.reset(this.meta.settings.diff);
+    this.lastAuto = 0;
     this.onTitle = false;
     this.onEnding = false;
     this.ui.screen(null);
     this.black = true;
-    this.resume = null;
+    this.resume = this.base = null;
     this.runScript(label);
   }
   chapterSelect() {

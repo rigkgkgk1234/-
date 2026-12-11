@@ -315,6 +315,9 @@ export function currentMusic() {
 
 // ───── 환경음 ─────
 let amb = null, wantAmb = null;
+export function currentAmb() {
+  return wantAmb;
+}
 export function playAmb(id) {
   wantAmb = id;
   if (!ctx) return;
