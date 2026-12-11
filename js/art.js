@@ -100,17 +100,20 @@ export function ghostify(c, opt = {}) {
 }
 
 // ═════════════════ 인물 스프라이트 ═════════════════
+// 몸통 기본 너비 · 머리를 몸보다 앞(오른쪽)으로 내미는 칸 수
+const TW = 7, HEADX = 2;
 const BUILDS = {
-  normal: { legH: 12, legW: 3, torsoH: 12, torsoW: 8, headW: 9, headH: 9, armW: 2, up: 5, low: 5 },
-  slim: { legH: 12, legW: 2, torsoH: 11, torsoW: 7, headW: 9, headH: 9, armW: 2, up: 5, low: 4 },
-  big: { legH: 13, legW: 4, torsoH: 14, torsoW: 11, headW: 10, headH: 9, armW: 3, up: 6, low: 5 },
-  child: { legH: 8, legW: 2, torsoH: 8, torsoW: 7, headW: 9, headH: 9, armW: 2, up: 4, low: 3 },
-  old: { legH: 11, legW: 3, torsoH: 11, torsoW: 8, headW: 9, headH: 9, armW: 2, up: 5, low: 4, hunch: 1 },
+  normal: { legH: 14, legW: 3, torsoH: 11, torsoW: TW, headW: 11, headH: 11, armW: 2, up: 5, low: 5 },
+  slim: { legH: 14, legW: 2, torsoH: 10, torsoW: TW - 1, headW: 11, headH: 11, armW: 2, up: 5, low: 4 },
+  big: { legH: 14, legW: 4, torsoH: 13, torsoW: TW + 3, headW: 11, headH: 11, armW: 3, up: 6, low: 5 },
+  child: { legH: 9, legW: 2, torsoH: 8, torsoW: TW - 1, headW: 11, headH: 10, armW: 2, up: 4, low: 3 },
+  old: { legH: 12, legW: 3, torsoH: 11, torsoW: TW, headW: 11, headH: 11, armW: 2, up: 5, low: 4, hunch: 1 },
 };
 
 const POSES = {
-  idle0: { lf: 1, lb: -1, bob: 0, aF: [12, 18], aB: [-10, 6] },
-  idle1: { lf: 1, lb: -1, bob: 1, aF: [14, 22], aB: [-8, 8] },
+  // 서 있을 때 빈손인 팔은 drawHumanoid 에서 손 자리로 정함 (아래 값은 무기 쪽 기본값)
+  idle0: { lf: 1, lb: -1, bob: 0, aF: [14, 30], aB: [8, 26] },
+  idle1: { lf: 1, lb: -1, bob: 1, aF: [16, 34], aB: [8, 28] },
   walk0: { lf: 4, lb: -3, aF: [-25, -10], aB: [25, 35] },
   walk1: { lf: 1, lb: 0, lbl: 2, bob: -1, aF: [0, 8], aB: [0, 8] },
   walk2: { lf: -3, lb: 4, aF: [25, 35], aB: [-25, -10] },
@@ -132,7 +135,7 @@ function kindOf(p) {
 const WEAPONS = {
   none: {},
   book: {
-    poses: { idle: { aF: [25, 110] }, walk: { aF: [20, 105] } },
+    poses: { idle: { aF: [-4, 75] }, walk: { aF: [20, 105] } },
     front(g, hd) {
       box(g, hd[0] - 1, hd[1] - 3, 4, 5, '#5a3a2a');
       box(g, hd[0], hd[1] - 2, 2, 3, '#e8dcc0');
@@ -140,12 +143,12 @@ const WEAPONS = {
   },
   hook: {
     poses: {
-      idle: { aF: [22, 100] },
+      idle: { aF: [12, 85] },
       walk: { aF: [12, 95] },
       cast: { aF: [60, 140] },
       guard: { aF: [50, 130] },
     },
-    ang: { idle: 178, walk: 172, atk0: 210, atk1: 92, cast: 168, hurt: 150, guard: 135, kneel: 160 },
+    ang: { idle: 160, walk: 172, atk0: 210, atk1: 92, cast: 168, hurt: 150, guard: 135, kneel: 160 },
     front(g, hd, a) {
       const [dx, dy] = dirv(a);
       const x0 = hd[0] - dx * 8, y0 = hd[1] - dy * 8;
@@ -161,8 +164,8 @@ const WEAPONS = {
     },
   },
   spear: {
-    poses: { idle: { aF: [22, 100] }, walk: { aF: [12, 95] } },
-    ang: { idle: 178, walk: 172, atk0: 210, atk1: 92, cast: 168, hurt: 150, guard: 135, kneel: 160 },
+    poses: { idle: { aF: [12, 85] }, walk: { aF: [12, 95] } },
+    ang: { idle: 160, walk: 172, atk0: 210, atk1: 92, cast: 168, hurt: 150, guard: 135, kneel: 160 },
     front(g, hd, a) {
       const [dx, dy] = dirv(a);
       thick(g, hd[0] - dx * 8, hd[1] - dy * 8, hd[0] + dx * 19, hd[1] + dy * 19, 1, '#6a4a30');
@@ -172,7 +175,7 @@ const WEAPONS = {
     },
   },
   lantern: {
-    poses: { idle: { aF: [14, 20] }, cast: { aF: [140, 160] }, guard: { aF: [60, 120] } },
+    poses: { idle: { aF: [8, 16] }, cast: { aF: [140, 160] }, guard: { aF: [60, 120] } },
     front(g, hd, a, L, meta) {
       const x = hd[0] - 2, y = hd[1] + 1;
       plot(g, hd[0], hd[1], '#3a3030');
@@ -184,8 +187,8 @@ const WEAPONS = {
     },
   },
   staff: {
-    poses: { idle: { aF: [20, 95] }, walk: { aF: [15, 90] }, cast: { aF: [120, 130] } },
-    ang: { idle: 180, walk: 176, atk0: 200, atk1: 120, cast: 165, hurt: 150, guard: 150, kneel: 170 },
+    poses: { idle: { aF: [18, 90] }, walk: { aF: [15, 90] }, cast: { aF: [120, 130] } },
+    ang: { idle: 158, walk: 176, atk0: 200, atk1: 120, cast: 165, hurt: 150, guard: 150, kneel: 170 },
     front(g, hd, a, L, meta) {
       const [dx, dy] = dirv(a);
       thick(g, hd[0] - dx * 10, hd[1] - dy * 10, hd[0] + dx * 15, hd[1] + dy * 15, 1, '#c8a050');
@@ -196,8 +199,8 @@ const WEAPONS = {
     },
   },
   sword: {
-    poses: { idle: { aF: [15, 35] }, atk0: { aF: [170, 200] }, atk1: { aF: [90, 95] } },
-    ang: { idle: 150, walk: 150, atk0: 210, atk1: 95, cast: 160, hurt: 130, guard: 120, kneel: 140 },
+    poses: { idle: { aF: [-6, 18] }, atk0: { aF: [170, 200] }, atk1: { aF: [90, 95] } },
+    ang: { idle: 40, walk: 45, atk0: 210, atk1: 95, cast: 160, hurt: 130, guard: 120, kneel: 140 },
     front(g, hd, a) {
       sword(g, hd, a, 11);
     },
@@ -207,8 +210,8 @@ const WEAPONS = {
     },
   },
   blade: {
-    poses: { idle: { aF: [15, 35] }, atk0: { aF: [170, 200] }, atk1: { aF: [90, 95] } },
-    ang: { idle: 140, walk: 145, atk0: 215, atk1: 95, cast: 160, hurt: 130, guard: 120, kneel: 140 },
+    poses: { idle: { aF: [-6, 18] }, atk0: { aF: [170, 200] }, atk1: { aF: [90, 95] } },
+    ang: { idle: 45, walk: 50, atk0: 215, atk1: 95, cast: 160, hurt: 130, guard: 120, kneel: 140 },
     front(g, hd, a) {
       const [dx, dy] = dirv(a);
       thick(g, hd[0] - dx * 2, hd[1] - dy * 2, hd[0], hd[1], 1, '#3a2a2a');
@@ -219,7 +222,7 @@ const WEAPONS = {
     },
   },
   axe: {
-    poses: { idle: { aF: [15, 35] }, atk0: { aF: [170, 200] }, atk1: { aF: [90, 95] } },
+    poses: { idle: { aF: [-6, 18] }, atk0: { aF: [170, 200] }, atk1: { aF: [90, 95] } },
     ang: { idle: 160, walk: 160, atk0: 210, atk1: 95, cast: 160, hurt: 130, guard: 120, kneel: 140 },
     front(g, hd, a) {
       const [dx, dy] = dirv(a);
@@ -230,7 +233,7 @@ const WEAPONS = {
     },
   },
   daggers: {
-    poses: { idle: { aF: [20, 60], aB: [-10, 40] }, atk1: { aF: [90, 95], aB: [60, 80] }, walk: {} },
+    poses: { idle: { aF: [-6, 30], aB: [-10, 40] }, atk1: { aF: [90, 95], aB: [60, 80] }, walk: {} },
     ang: { idle: 120, walk: 110, atk0: 200, atk1: 92, cast: 150, hurt: 130, guard: 140, kneel: 120 },
     front(g, hd, a) {
       sword(g, hd, a, 5, true);
@@ -240,7 +243,7 @@ const WEAPONS = {
     },
   },
   bow: {
-    poses: { idle: { aF: [10, 20] }, atk0: { aF: [85, 90], aB: [80, 120] }, atk1: { aF: [88, 90], aB: [70, 100] } },
+    poses: { idle: { aF: [-6, 6] }, atk0: { aF: [85, 90], aB: [80, 120] }, atk1: { aF: [88, 90], aB: [70, 100] } },
     front(g, hd) {
       for (let i = -7; i <= 7; i++) {
         const bx = hd[0] + 1 + Math.round(Math.cos((i / 7) * 1.3) * 2.5) - 1;
@@ -251,7 +254,7 @@ const WEAPONS = {
   },
   sword_shield: {
     poses: {
-      idle: { aF: [25, 95], aB: [-5, 0] },
+      idle: { aF: [10, 80], aB: [-5, 0] },
       walk: { aF: [25, 95] },
       atk0: { aF: [30, 95], aB: [170, 190] },
       atk1: { aF: [40, 100], aB: [110, 95] },
@@ -292,84 +295,640 @@ function sword(g, hd, a, len, short) {
   }
 }
 
-// 머리 모양 (스프라이트, 오른쪽을 바라봄)
-const SHAIR = {
-  short(g, x, y, w, h, c) {
-    box(g, x, y - 1, w - 1, 2, c);
-    box(g, x + 1, y - 2, w - 3, 1, c);
-    box(g, x, y + 1, 3, 3, c);
-    box(g, x + w - 4, y + 1, 3, 1, c);
-    plot(g, x + 3, y - 1, light(c, 0.3));
-  },
-  messy(g, x, y, w, h, c) {
-    SHAIR.short(g, x, y, w, h, c);
-    plot(g, x + 2, y - 3, c);
-    plot(g, x + 5, y - 3, c);
-    plot(g, x - 1, y, c);
-    plot(g, x + w - 1, y + 1, c);
-    box(g, x, y + 4, 2, 1, c);
-  },
-  long(g, x, y, w, h, c) {
-    SHAIR.short(g, x, y, w, h, c);
-    box(g, x - 1, y + 1, 4, h + 4, c);
-    box(g, x - 1, y + h + 4, 3, 1, dark(c, 0.3));
-    box(g, x + w - 2, y + 1, 1, 3, c);
-  },
-  pony(g, x, y, w, h, c) {
-    SHAIR.short(g, x, y, w, h, c);
-    box(g, x - 2, y, 3, 2, c);
-    box(g, x - 3, y + 2, 2, 6, c);
-    plot(g, x - 2, y + 8, c);
-  },
-  bun(g, x, y, w, h, c) {
-    SHAIR.short(g, x, y, w, h, c);
-    disc(g, x, y, 2, 2, c);
-    plot(g, x + 1, y + 4, light(c, 0.4));
-  },
-  bald(g, x, y, w, h, c) {
-    box(g, x, y + 2, 2, 4, c);
-    plot(g, x + 3, y, light('#d8a888', 0.5));
-  },
-  hood(g, x, y, w, h, c, L) {
-    const hc = L.hood || L.top;
-    box(g, x - 1, y - 2, w, 3, hc);
-    box(g, x - 1, y + 1, 4, h + 2, hc);
-    box(g, x + 2, y + 1, 1, 1, dark(hc, 0.3));
-    box(g, x + w - 2, y - 1, 1, 3, dark(hc, 0.2));
-  },
-  helmet(g, x, y, w, h, c) {
-    const s = '#9aa4b4';
-    box(g, x - 1, y - 2, w + 1, 4, s);
-    box(g, x - 1, y + 2, 3, 4, s);
-    box(g, x, y - 2, w - 1, 1, light(s, 0.4));
-    box(g, x + w - 1, y + 2, 1, 3, s);
-  },
-  helmetless(g, x, y, w, h, c, L) {
-    // 어부 모자
-    const k = L.cap || '#3a4a5a';
-    box(g, x, y - 1, w - 1, 3, k);
-    box(g, x + w - 2, y + 1, 3, 1, k);
-    box(g, x, y + 2, 2, 3, c);
-  },
-  cropped(g, x, y, w, h, c) {
-    box(g, x, y - 1, w - 2, 2, c);
-    box(g, x, y + 1, 2, 3, c);
-  },
-  wild(g, x, y, w, h, c) {
-    box(g, x - 1, y - 2, w + 1, 3, c);
-    box(g, x - 2, y + 1, 4, h + 2, c);
-    plot(g, x + 1, y - 3, c);
-    plot(g, x + 4, y - 3, c);
-    plot(g, x - 3, y + 3, c);
-    plot(g, x - 3, y + 7, c);
-    box(g, x + w - 3, y + 1, 2, 2, c);
-  },
-  slick(g, x, y, w, h, c) {
-    box(g, x, y - 1, w - 2, 2, c);
-    box(g, x - 1, y + 1, 3, 4, c);
-    plot(g, x + 2, y - 1, light(c, 0.4));
-  },
+// ───── 스프라이트 머리 (오른쪽으로 비스듬히 돌린 3/4 얼굴) — 초상화 특징을 살려서 ─────
+// 머리 상자 11×11. 가까운 눈 x+4~5 · 먼 눈 x+8, 눈 y+5~6. 코 · 귀는 그리지 않고 그림자 한 점으로만
+// 머리 모양 · 수염은 글자 지도로: 지도의 (0,0) 이 머리 상자 왼쪽 위에서 왼쪽 3칸 · 위로 4칸
+//   h 머리 · H 머리 그림자 · i 머리 빛 · r 수염 · R 수염 그림자
+//   o 두건 · 모자 · 너울 · O 그 그림자 · q 그 밝은 면 · m 쇠 · M 쇠 그림자 · n 쇠 빛 · t 끈(옷3) · g 금
+const HX = 3, HY = 4;
+const SFACES = {
+  oval: [
+    '...sssss...',
+    '..sssssss..',
+    '.sssssssss.',
+    '.sssssssss.',
+    '.sssssssss.',
+    '.sssssssss.',
+    '.sssssssss.',
+    '.Sssssssss.',
+    '..Sssssss..',
+    '...SSsss...',
+    '.....SS....',
+  ],
+  soft: [
+    '...sssss...',
+    '..sssssss..',
+    '.sssssssss.',
+    '.sssssssss.',
+    '.sssssssss.',
+    '.sssssssss.',
+    '.sssssssss.',
+    '.Sssssssss.',
+    '..Sssssss..',
+    '....SSss...',
+    '.....SS....',
+  ],
+  square: [
+    '...sssss...',
+    '..sssssss..',
+    '.sssssssss.',
+    '.sssssssss.',
+    '.sssssssss.',
+    '.sssssssss.',
+    '.sssssssss.',
+    '.Sssssssss.',
+    '.Sssssssss.',
+    '..SSssssS..',
+    '....SSSS...',
+  ],
+  sharp: [
+    '...sssss...',
+    '..sssssss..',
+    '.sssssssss.',
+    '.sssssssss.',
+    '.sssssssss.',
+    '.sssssssss.',
+    '.sssssssss.',
+    '.Sssssssss.',
+    '..Sssssss..',
+    '....SSsss..',
+    '......SS...',
+  ],
+  long: [
+    '...sssss...',
+    '..sssssss..',
+    '.sssssssss.',
+    '.sssssssss.',
+    '.sssssssss.',
+    '.sssssssss.',
+    '.sssssssss.',
+    '.Sssssssss.',
+    '.Sssssssss.',
+    '..Sssssss..',
+    '...SSsss...',
+    '.....SS....',
+  ],
+  child: [
+    '...sssss...',
+    '..sssssss..',
+    '.sssssssss.',
+    '.sssssssss.',
+    '.sssssssss.',
+    '.sssssssss.',
+    '.sssssssss.',
+    '.Sssssssss.',
+    '..SSsssss..',
+    '....SSSS...',
+  ],
 };
+const HAIRMAP = {
+  // 이안 · 테오: 옆으로 흘러내린 앞머리, 끝이 몇 가닥 삐침
+  side: [
+    '..................',
+    '.......h...h......',
+    '.....hhhhhhhhh....',
+    '....hhhiiihhhhh...',
+    '...hhhhhhihhhhhh..',
+    '..hhhhhhhhhhhhhh..',
+    '..hhhhhhhhhhhhhH..',
+    '..hhhhhhhhhhh.hH..',
+    '..hhhH...H..H..H..',
+    '..hhhH............',
+    '..hhH.............',
+    '...hH.............',
+    '...H..............',
+  ],
+  // 미라 · 리네: 눈썹까지 내려온 앞머리, 등까지 내려오는 긴 머리
+  long_bangs: [
+    '..................',
+    '..................',
+    '.....hhhhhhhh.....',
+    '....hhiiiihhhh....',
+    '...hhhiihhhhhhh...',
+    '..hhhhhhhhhhhhhh..',
+    '..hhhhhhhhhhhhhh..',
+    '..hhhhhhhhhhhhhh..',
+    '..hhhhhHhhHhhhHh..',
+    '..hhhhH.......hh..',
+    '..hhhhH.......H...',
+    '..hhhhH...........',
+    '..hhhhH...........',
+    '..hhhh............',
+    '..hhhH............',
+    '..hhhH............',
+    '..hhhH............',
+    '..hhhH............',
+    '...hhH............',
+    '...hH.............',
+    '...H..............',
+  ],
+  // 엘라 · 니아: 가르마, 얼굴 옆으로 흘러내린 긴 머리 (이마 드러남)
+  long_part: [
+    '..................',
+    '..................',
+    '.....hhhhhhhh.....',
+    '....hhhhiihhhh....',
+    '...hhhhhiihhhhh...',
+    '..hhhhhhhiihhhhh..',
+    '..hhhhhhH..Hhhhh..',
+    '..hhhhhH.....hhh..',
+    '..hhhhH.......hh..',
+    '..hhhhH.......hH..',
+    '..hhhhH.......H...',
+    '..hhhhH...........',
+    '..hhhhH...........',
+    '..hhhh............',
+    '..hhhH............',
+    '..hhhH............',
+    '..hhhH............',
+    '...hhH............',
+    '...hH.............',
+  ],
+  // 세린: 높이 묶어 뒤로 늘어뜨린 말총머리, 얼굴 옆 잔머리
+  pony: [
+    '...hhh............',
+    '..hhihh...........',
+    '.hhHthhhhhhhh.....',
+    '.hH.hhiiiihhhh....',
+    'hH.hhhhiihhhhhh...',
+    'hH.hhhhhhhhhhhhh..',
+    'hH.hhhhhhhhhhhhH..',
+    'hH.hhhhhhhh.hhhH..',
+    '.hH.hhH.hH....hH..',
+    '.hH.hH........h...',
+    '.hH..H........h...',
+    '..hH..............',
+    '..hH..............',
+    '...H..............',
+  ],
+  // 솔: 양 갈래
+  pigtails: [
+    '..................',
+    '..................',
+    '.....hhhhhhhh.....',
+    '....hhiiiihhhh....',
+    '...hhhhhhhhhhhh...',
+    '.thhhhhhhhhhhhhh..',
+    'hh.hhhhhhhhhhhhH..',
+    'hh.hhhhHhhhHhhH...',
+    'hH.hhhH........h..',
+    'hH..hH............',
+    '.H................',
+  ],
+  // 코윈: 단정하게 옆으로 빗은 금발, 앞머리 끝이 살짝 솟음
+  neat: [
+    '..................',
+    '..................',
+    '......hhhhhhh.....',
+    '....hhhiiiiihhh...',
+    '...hhhhhhhhhhhhh..',
+    '..hhhhhhhhhhhhhhH.',
+    '..hhhhhhhhhhhhhH..',
+    '..hhhhhHhhhH.hH...',
+    '..hhhH...........',
+    '..hhH.............',
+    '...H..............',
+  ],
+  // 브란 · 홀트 · 도르크: 짧게 깎은 머리
+  cropped: [
+    '..................',
+    '..................',
+    '..................',
+    '.....hhhhhhhh.....',
+    '....hiiiiiihhhh...',
+    '...hhhhhhhhhhhhh..',
+    '...hhhhhhhhhhhhH..',
+    '...hhhhH...H.hH...',
+    '...hhH............',
+    '...hH.............',
+  ],
+  // 카스: 덥수룩하게 뻗친 붉은 머리, 귀를 덮음
+  wild: [
+    '..................',
+    '.....h..h..h......',
+    '....hhhhhhhhhh....',
+    '...hhhiiiihhhhh...',
+    '..hhhhhiihhhhhhh..',
+    '.hhhhhhhhhhhhhhhh.',
+    '.hhhhhhhhhhhhhhhH.',
+    'hhhhhhhhhhhhh.hhH.',
+    '.hhhhH.hHhH.h..H..',
+    'hhhhhH............',
+    '.hhhH.............',
+    'hhhhH.............',
+    '.hhH..............',
+    '..hH..............',
+  ],
+  // 바렉: 뒤로 넘긴 흰 긴 머리, 어깨까지
+  white_long: [
+    '..................',
+    '..................',
+    '......hhhhhh......',
+    '....hhhiiiihhh....',
+    '...hhhhhiihhhhh...',
+    '..hhhhhhhhhhhhhh..',
+    '..hhhhhhhhhhhhH...',
+    '..hhhhhhH....hH...',
+    '..hhhhhH.....H....',
+    '..hhhhhH..........',
+    '..hhhhH...........',
+    '..hhhhH...........',
+    '..hhhhH...........',
+    '..hhhh............',
+    '..hhhH............',
+    '..hhhH............',
+    '...hhH............',
+    '...hH.............',
+  ],
+  // 에다 · 마르타 · 마을 아낙: 틀어 올린 쪽머리
+  bun: [
+    '..................',
+    '..hhh.............',
+    '.hhihhhhhhhh......',
+    '.hhhhhiiiihhhh....',
+    '..hhhhhhiihhhhh...',
+    '..hhhhhhhhhhhhhh..',
+    '..hhhhhhhhhhhhhH..',
+    '..hhhhhHhhH..hH...',
+    '..hhhH............',
+    '..hhH.............',
+    '...H..............',
+  ],
+  // 고드윈: 벗어진 머리, 옆과 뒤에만 흰 머리
+  bald: [
+    '..................',
+    '..................',
+    '..................',
+    '..................',
+    '..................',
+    '..................',
+    '...hh.............',
+    '..hhhH............',
+    '..hhH.............',
+    '..hH..............',
+    '..................',
+  ],
+  // 토비: 눈썹까지 덮는 바가지 머리
+  mop: [
+    '..................',
+    '........h.........',
+    '.....hhhhhhhhh....',
+    '....hhiiiiihhhh...',
+    '...hhhhhiihhhhhh..',
+    '..hhhhhhhhhhhhhhh.',
+    '..hhhhhhhhhhhhhhH.',
+    '..hhhhhhhhhhhhhH..',
+    '..hhhhHhHhhHhhH...',
+    '..hhhH............',
+    '...hH.............',
+  ],
+  // 핀: 제멋대로 뻗은 짧은 머리
+  scruffy: [
+    '..................',
+    '.....h..h.h.......',
+    '....hhhhhhhhhh....',
+    '...hhhiihhhhhhh...',
+    '..hhhhhhhhhhhhhh..',
+    '..hhhhhhhhhhhhhhh.',
+    '.hhhhhhhhhhhhhhH..',
+    '..hhhhhhHhh.hhH...',
+    '.hhhH...H.....H...',
+    '..hH..............',
+  ],
+  // 페트로: 기름 발라 넘긴 머리 (윤기)
+  slick: [
+    '..................',
+    '..................',
+    '..................',
+    '.....hhhhhhhh.....',
+    '....hhiiiiiihhh...',
+    '...hhhhhhhhhhhhH..',
+    '..hhhhhhhhhhhhH...',
+    '..hhhhhH....H.....',
+    '..hhhH............',
+    '...hH.............',
+  ],
+  // 오렌 · 재의 손: 두건
+  hood: [
+    '..................',
+    '..................',
+    '.....ooooooo......',
+    '....ooqqqqoooo....',
+    '...oooooooooooo...',
+    '..ooooooooooooooO.',
+    '..ooooooooooooooO.',
+    '..oooooOOOOOOO.O..',
+    '..ooooO.......O...',
+    '..ooooO...........',
+    '..ooooO...........',
+    '..ooooO...........',
+    '..ooooO...........',
+    '..oooooO..........',
+    '...ooooO..........',
+  ],
+  // 일사: 너울
+  veil: [
+    '..................',
+    '..................',
+    '.....ooooooo......',
+    '....oqqqqqoooo....',
+    '...oooooooooooo...',
+    '..ooooooooooooooO.',
+    '..oooooooooooooO..',
+    '..ooooooOOOOOO.O..',
+    '..ooooO.......O...',
+    '..ooooO...........',
+    '..ooooO...........',
+    '..ooooO...........',
+    '..oooo............',
+    '..oooo............',
+    '..oooo............',
+    '..oooO............',
+    '...oO.............',
+  ],
+  // 하멜: 챙이 앞으로 난 어부 모자
+  cap: [
+    '..................',
+    '..................',
+    '.....ooooooo......',
+    '....oqqqqqoooo....',
+    '...oooooooooooo...',
+    '..oooooooooooooo..',
+    '..OOOOOOOOOOOOOOOO',
+    '..hhhH............',
+    '..hhH.............',
+    '...hH.............',
+  ],
+  // 가렛 · 경비병 · 등불 기사: 둥근 투구
+  helmet: [
+    '..................',
+    '..................',
+    '......mmmmmm......',
+    '....mmnnnnmmmm....',
+    '...mmmnnmmmmmmm...',
+    '..mmmmmmmmmmmmmm..',
+    '..mmmmmmmmmmmmmmM.',
+    '..MMMMMMMMMMMMMMM.',
+    '..mmmM.........m..',
+    '..mmmM............',
+    '..mmM.............',
+    '...M..............',
+  ],
+};
+HAIRMAP.short = HAIRMAP.side;
+HAIRMAP.messy = HAIRMAP.side;
+HAIRMAP.long = HAIRMAP.long_bangs;
+
+// 수염: 턱선을 따라 단정하게 (얼굴 아래쪽 기준 — 마지막 줄이 턱 끝 아래 한 칸)
+const BEARDMAP = {
+  beard_short: [
+    '...........',
+    '..r........',
+    '.Rr..rrr...',
+    '.RRr.....r.',
+    '..RRrrrrR..',
+    '....RRRR...',
+  ],
+  beard_long: [
+    '...r.......',
+    '..rr.....r.',
+    '.Rrr.rrrrr.',
+    '.RRrrrrrrr.',
+    '..Rrrrrrrr.',
+    '...Rrrrrrr.',
+    '....rrrrrR.',
+    '....Rrrrr..',
+    '.....RrrR..',
+    '......RR...',
+  ],
+};
+
+function stamp(g, map, x, y, pal) {
+  if (!map) return;
+  for (let r = 0; r < map.length; r++) {
+    const row = map[r];
+    if (!row) continue;
+    for (let k = 0; k < row.length; k++) {
+      const ch = row[k];
+      if (ch === '.' || !pal[ch]) continue;
+      plot(g, x + k, y + r, pal[ch]);
+    }
+  }
+}
+
+function drawSpriteHead(g, L, x, y, B) {
+  const skin = L.skin, skinD = dark(skin, 0.16);
+  const ex = L.extras || [];
+  const has = (e) => ex.includes(e);
+  const hairC = L.hair, hairD = dark(hairC, 0.3);
+  const hoodC = L.hood || L.veil || L.cap || L.top;
+  const beardC = L.beard || hairC;
+  const pal = {
+    h: hairC, H: hairD, i: light(hairC, 0.3),
+    r: beardC, R: dark(beardC, 0.22),
+    o: hoodC, O: dark(hoodC, 0.3), q: light(hoodC, 0.16),
+    m: '#a4aebe', M: '#6a7484', n: '#dce4ee',
+    t: L.cloth3 || '#b02a30', g: '#e8c050', s: skin, S: skinD,
+  };
+  // 이목구비 기준 x
+  const fx = x;
+  const face = SFACES[L.face] || SFACES.oval;
+  const H = face.length;
+  stamp(g, face, x, y, pal);
+  // 볼 · 콧날 그림자 (아주 옅게)
+  plot(g, fx + 7, y + 7, mix(skin, skinD, 0.6));
+  const E = L.eyes;
+  // 눈썹 (앞머리에 가려도 그만)
+  const brow = dark(hairC, 0.1);
+  if (E === 'sharp') {
+    plot(g, fx + 4, y + 3, brow);
+    plot(g, fx + 5, y + 4, brow);
+    plot(g, fx + 8, y + 4, brow);
+  } else {
+    box(g, fx + 4, y + 4, 2, 1, brow);
+    plot(g, fx + 8, y + 4, brow);
+  }
+  // 눈: 가까운 눈 2×2 · 먼 눈 1×2. 윗줄 속눈썹, 아랫줄 눈동자
+  const K = '#1a1220', eye = L.eye || '#3a3a3a', eyeL = light(eye, 0.45), W = '#f4f0ea';
+  if (E === 'narrow') {
+    box(g, fx + 4, y + 6, 2, 1, K);
+    plot(g, fx + 8, y + 6, K);
+  } else if (E === 'old' || E === 'tired') {
+    box(g, fx + 4, y + 5, 2, 1, mix(skin, K, 0.35));
+    plot(g, fx + 8, y + 5, mix(skin, K, 0.35));
+    plot(g, fx + 4, y + 6, eye);
+    plot(g, fx + 5, y + 6, K);
+    plot(g, fx + 8, y + 6, eye);
+  } else {
+    box(g, fx + 4, y + 5, 2, 1, K);
+    plot(g, fx + 8, y + 5, K);
+    // 눈동자는 앞쪽(오른쪽), 밝은 칸은 뒤쪽
+    plot(g, fx + 4, y + 6, E === 'sharp' ? eye : eyeL);
+    plot(g, fx + 5, y + 6, eye);
+    plot(g, fx + 8, y + 6, eye);
+    if (E === 'soft' || (!L.male && E !== 'sharp')) plot(g, fx + 3, y + 5, K); // 바깥 속눈썹
+    if (E === 'sharp') plot(g, fx + 3, y + 4, K); // 치켜 올라간 눈꼬리
+  }
+  // 입: 살짝 (여자 · 아이는 붉은 기)
+  plot(g, fx + 7, y + H - 3, L.male ? mix(skin, '#5a2a2a', 0.22) : mix(skin, '#c04848', 0.35));
+  // 볼그레함
+  if (!L.male || L.face === 'child') {
+    plot(g, fx + 3, y + 7, mix(skin, '#ff7a6a', 0.3));
+    if (has('freckles')) plot(g, fx + 2, y + 7, mix(skin, '#8a4a30', 0.3));
+  }
+  // 흉터 · 표식 (작게)
+  if (has('scar_brow')) plot(g, fx + 5, y + 4, light(skin, 0.3));
+  if (has('scar_eye')) {
+    plot(g, fx + 5, y + 4, '#d88a80');
+    plot(g, fx + 5, y + 7, '#d88a80');
+  }
+  if (has('scar_cheek')) plot(g, fx + 2, y + 7, light(skin, 0.28));
+  if (has('stubble')) {
+    const st = mix(skin, hairC, 0.18);
+    box(g, fx + 3, y + H - 2, 5, 1, st);
+  }
+  // 수염
+  const beard = has('beard_long') ? BEARDMAP.beard_long : has('beard_short') ? BEARDMAP.beard_short : null;
+  if (beard) stamp(g, beard, fx, y + H - 5, pal);
+  if (has('mustache')) {
+    box(g, fx + 6, y + H - 4, 3, 1, beardC);
+  }
+  if (has('mask')) {
+    const mc = L.cloth2 || '#7c7c84';
+    box(g, fx + 2, y + 7, 9, 3, mc);
+    box(g, fx + 3, y + 10, 6, 1, dark(mc, 0.3));
+  }
+  // 머리 모양
+  const style = L.hair_p || L.sHair;
+  stamp(g, HAIRMAP[style] || HAIRMAP.side, x - HX, y - HY, pal);
+  if (has('grey_streak')) {
+    plot(g, x + 4, y - 1, '#d0ccc4');
+    plot(g, x + 5, y, '#d0ccc4');
+  }
+  if (style === 'bald') {
+    plot(g, x + 5, y + 1, light(skin, 0.35));
+    plot(g, x + 6, y + 1, light(skin, 0.25));
+  }
+  // 땋은 머리 (어깨 앞으로) · 귀걸이
+  if (has('braid')) {
+    for (let k = 0; k < 7; k++) {
+      plot(g, x + 1 + (k > 2 ? 1 : 0), y + 9 + k, k % 2 ? hairD : hairC);
+      plot(g, x + 2 + (k > 2 ? 1 : 0), y + 9 + k, k % 2 ? hairC : hairD);
+    }
+    box(g, x + 2, y + 16, 2, 1, pal.t);
+    plot(g, x + 2, y + 17, hairD);
+  }
+  if (has('earring')) plot(g, x + 2, y + 8, pal.g);
+}
+
+// 옷 특징 (몸통을 그린 뒤 · 머리 앞에): 초상화 옷차림에 맞춰
+function outfitBody(g, L, o) {
+  const { cx, torsoTop, legTop, B, lean } = o;
+  const x0 = cx - Math.floor(B.torsoW / 2) + lean, x1 = x0 + B.torsoW - 1;
+  const gold = '#d8b050';
+  switch (L.outfit) {
+    case 'coat': {
+      // 이안: 깃을 세운 외투와 놋쇠 단추
+      box(g, x0, torsoTop - 1, 3, 2, dark(L.top, 0.25));
+      for (let y = torsoTop + 3; y < legTop; y += 3) plot(g, x1 - 1, y, gold);
+      break;
+    }
+    case 'mantle':
+    case 'shawl': {
+      // 미라 · 엘라: 어깨를 덮는 망토와 앞섶의 브로치
+      const mc = L.cloth;
+      for (let k = 0; k < 5; k++) box(g, x0 - 1 - (k > 2 ? 1 : 0), torsoTop + k, B.torsoW + 1 + (k > 2 ? 1 : 0), 1, k === 4 ? dark(mc, 0.18) : mc);
+      box(g, x0 - 2, torsoTop + 3, 1, 2, dark(mc, 0.3));
+      if (L.outfit === 'mantle') {
+        box(g, x1 - 1, torsoTop + 5, 2, legTop - torsoTop - 7, L.cloth2);
+        plot(g, x1, torsoTop + 1, L.cloth2 === '#56704a' ? '#e8c050' : L.cloth2);
+        plot(g, x1 - 1, torsoTop + 1, '#8ab070');
+      }
+      break;
+    }
+    case 'armor': {
+      // 브란 · 가렛 · 등불 기사: 푸른 겉옷에 등불 문장
+      const fw = Math.ceil(B.torsoW * 0.55);
+      box(g, x1 - fw + 1, torsoTop + 2, fw, legTop - torsoTop - 2, L.cloth);
+      box(g, x1 - fw + 1, torsoTop + 2, 1, legTop - torsoTop - 2, dark(L.cloth, 0.3));
+      plot(g, x1 - 1, torsoTop + 4, '#f0e0a0');
+      box(g, x1 - 2, torsoTop + 5, 2, 2, '#f0e0a0');
+      box(g, x0, torsoTop, B.torsoW, 1, '#c8d0dc');
+      break;
+    }
+    case 'leather': {
+      // 세린: 가죽 조끼와 비스듬한 띠
+      for (let k = 0; k < legTop - torsoTop; k++) plot(g, x0 + Math.round((k * (B.torsoW - 1)) / (legTop - torsoTop)), torsoTop + k, L.cloth3);
+      plot(g, x1 - 2, torsoTop + 6, '#b0b4bc');
+      break;
+    }
+    case 'tabard': {
+      // 코윈: 쇠사슬 옷 위 푸른 겉옷과 금빛 문장
+      box(g, x0, torsoTop, B.torsoW, 2, L.cloth);
+      box(g, x0, torsoTop + 2, 2, legTop - torsoTop - 2, dark(L.cloth, 0.15));
+      plot(g, x1 - 2, torsoTop + 4, '#f0e0a0');
+      box(g, x1 - 3, torsoTop + 5, 3, 2, '#f0e0a0');
+      break;
+    }
+    case 'dark': {
+      // 카스: 검은 옷에 붉은 깃
+      box(g, x0 + 1, torsoTop, B.torsoW - 1, 1, L.cloth3);
+      box(g, x1 - 1, torsoTop + 1, 1, legTop - torsoTop - 3, L.cloth3);
+      break;
+    }
+    case 'warden': {
+      // 바렉: 흰 옷에 금빛 어깨 망토와 앞단
+      for (let k = 0; k < 4; k++) box(g, x0 - 1, torsoTop + k, B.torsoW + 2 - (k === 3 ? 1 : 0), 1, k === 3 ? dark(L.cloth2, 0.25) : L.cloth2);
+      box(g, x1 - 1, torsoTop + 4, 1, legTop - torsoTop - 4, L.cloth2);
+      break;
+    }
+    case 'monk':
+      box(g, x0, legTop - 2, B.torsoW, 1, L.cloth3);
+      plot(g, x1 - 1, legTop - 1, L.cloth3);
+      plot(g, x1 - 1, legTop, L.cloth3);
+      break;
+    case 'priest':
+      box(g, x0 + 1, torsoTop, B.torsoW - 2, 1, L.cloth2);
+      plot(g, x1 - 1, torsoTop + 2, L.cloth3);
+      plot(g, x1 - 1, torsoTop + 3, L.cloth3);
+      plot(g, x1 - 1, torsoTop + 4, '#f0d070');
+      break;
+    case 'noble':
+      box(g, x1, torsoTop, 1, legTop - torsoTop, L.cloth3);
+      box(g, x1 - 2, torsoTop, 2, 2, L.cloth2);
+      break;
+    case 'apron': {
+      box(g, x1 - 3, torsoTop + 2, 4, legTop - torsoTop - 2, L.cloth2);
+      box(g, x1 - 3, torsoTop + 2, 1, legTop - torsoTop - 2, dark(L.cloth2, 0.2));
+      break;
+    }
+    case 'guard':
+      for (let k = 0; k < legTop - torsoTop; k++) plot(g, x1 - Math.round((k * (B.torsoW - 1)) / (legTop - torsoTop)), torsoTop + k, L.cloth3);
+      break;
+    case 'rags':
+      plot(g, x0 + 2, torsoTop + 4, dark(L.top, 0.3));
+      plot(g, x0 + 3, torsoTop + 7, L.cloth3);
+      break;
+    case 'tunic':
+      plot(g, x1 - 1, torsoTop + 1, L.cloth2);
+      break;
+    default:
+  }
+}
+// 앞팔 위에 얹는 것 (어깨 갑옷)
+function outfitFront(g, L, o) {
+  const { shF } = o;
+  if (L.outfit === 'armor') {
+    const [sx, sy] = shF;
+    box(g, sx - 2, sy - 2, 5, 3, L.cloth2);
+    box(g, sx - 1, sy - 2, 3, 1, light(L.cloth2, 0.35));
+    box(g, sx - 2, sy + 1, 5, 1, dark(L.cloth2, 0.35));
+  }
+  if (L.outfit === 'tabard') {
+    const [sx, sy] = shF;
+    box(g, sx - 1, sy - 1, 3, 2, L.cloth);
+  }
+}
 
 const sprCache = new Map();
 // 그림의 맨 위(머리 · 무기 끝)가 발에서 몇 칸 위인지 (그림마다 한 번만 잼)
@@ -419,7 +978,8 @@ function drawHumanoid(L, poseName) {
   const boots = L.boots || '#2a2028';
   const sway = kind === 'walk' ? (poseName === 'walk0' || poseName === 'walk2' ? 1 : 0) : 0;
   const shoulderY = torsoTop + 2;
-  const shF = [cx + 1 + lean, shoulderY], shB = [cx - 2 + lean, shoulderY];
+  // 몸이 오른쪽으로 비스듬히 돌아 있음: 가까운 팔(앞팔)은 왼쪽 어깨 · 먼 팔(뒷팔)은 오른쪽 어깨
+  const shF = [cx - 2 + lean, shoulderY], shB = [cx - Math.floor(B.torsoW / 2) + B.torsoW - 1 + lean, shoulderY];
 
   // 망토
   if (L.cape) {
@@ -434,7 +994,10 @@ function drawHumanoid(L, poseName) {
   }
   // 뒷머리(긴 머리는 몸 뒤로)
   // 뒷팔
-  const armB = arm(g, shB, pose.aB, B, topD, skinD);
+  // 서 있을 때 빈 뒷손은 허리선 바로 바깥에 붙임 (체형마다 몸통 너비가 달라서 자리로 정함)
+  const farHand = kind === 'idle' && !(Wp.poses && Wp.poses.idle && Wp.poses.idle.aB);
+  const waistR = cx - Math.floor(B.torsoW / 2) + B.torsoW - 2;
+  const armB = farHand ? armTo(g, shB, [waistR + 2, legTop - 1], B, topD, skinD) : arm(g, shB, pose.aB, B, topD, skinD);
   if (Wp.back) Wp.back(g, armB, Wp.angB ? Wp.angB[kind] : Wp.ang ? Wp.ang[kind] : 120, L, meta);
   // 다리
   const robeFull = L.robe === 'robe';
@@ -444,8 +1007,14 @@ function drawHumanoid(L, poseName) {
     box(g, cx + 2, fy - 6, 3, 4, legs);
     box(g, cx - 5, fy - 1, 4, 2, boots);
   } else if (!robeFull) {
-    leg(g, cx - B.legW, legTop, cx - B.legW + (pose.lb || 0), fy - (pose.lbl || 0), B.legW, legsD, dark(boots, 0.3));
-    leg(g, cx, legTop, cx + (pose.lf || 0), fy - (pose.lfl || 0), B.legW, legs, boots);
+    if (kind === 'idle') {
+      // 서 있을 때: 오른쪽(앞쪽) 다리가 먼 다리 — 한 칸 위 · 어둡게, 왼쪽 다리가 가까운 다리
+      leg(g, cx, legTop, cx + (pose.lf || 0), fy - 1, B.legW, legsD, dark(boots, 0.3));
+      leg(g, cx - B.legW + 1, legTop, cx - B.legW + 1 + (pose.lb || 0), fy, B.legW, legs, boots);
+    } else {
+      leg(g, cx - B.legW + 1, legTop, cx - B.legW + 1 + (pose.lb || 0), fy - (pose.lbl || 0), B.legW, legsD, dark(boots, 0.3));
+      leg(g, cx, legTop, cx + (pose.lf || 0), fy - (pose.lfl || 0), B.legW, legs, boots);
+    }
   }
   // 몸통
   for (let y = torsoTop; y < legTop; y++) {
@@ -483,12 +1052,26 @@ function drawHumanoid(L, poseName) {
       box(g, cx - 3 + (pose.lb || 0), fy, 3, 1, dark(boots, 0.3));
     }
   }
+  // 옷차림 특징
+  outfitBody(g, L, { cx, torsoTop, legTop, B, lean });
+  // 먼 손은 몸통보다 앞에 그려서 허리 옆으로 살짝 보이게
+  if (farHand) box(g, waistR + 1, legTop - 2, 2, 2, skinD);
   // 목
   box(g, cx - 1 + lean, torsoTop - 1, 3, 1, skinD);
   // 머리
-  drawSpriteHead(g, L, cx - Math.floor(B.headW / 2) + lean + 1, headTop, B);
-  // 앞팔
-  const armF = arm(g, shF, pose.aF, B, top, skin);
+  drawSpriteHead(g, L, cx - Math.floor(B.headW / 2) + lean + HEADX, headTop, B);
+  // 앞팔: 빈손으로 서 있으면 손을 등 선에서 떨어진 엉덩이 앞에 둠
+  const nearTo = kind === 'idle' && !(Wp.poses && Wp.poses.idle && Wp.poses.idle.aF) ? [cx, legTop] : null;
+  const drawF = (p, sl, hd) => (nearTo ? armTo(g, p, [nearTo[0] + p[0] - shF[0], nearTo[1]], B, sl, hd) : arm(g, p, pose.aF, B, sl, hd));
+  // 앞팔이 몸통에 드리우는 그림자 (몸통 안에서만) — 팔과 몸이 한 덩어리로 보이지 않게
+  g.save();
+  g.beginPath();
+  g.rect(cx - Math.floor(B.torsoW / 2) - 2, torsoTop, B.torsoW + 4, legTop - torsoTop + 3);
+  g.clip();
+  drawF([shF[0] + 1, shF[1]], topD, topD);
+  g.restore();
+  const armF = drawF(shF, topL, skin);
+  outfitFront(g, L, { shF });
   if (Wp.front) Wp.front(g, armF, Wp.ang ? Wp.ang[kind] : 0, L, meta);
   outline(c);
   return { c, meta, ax: SPR_AX, foot: SPR_FOOT };
@@ -500,6 +1083,14 @@ function leg(g, hx, hy, fx, fy, w, col, bootCol) {
   plot(g, fx + w + 1, fy, bootCol);
 }
 
+// 어깨에서 팔꿈치까지 곧게 내린 뒤 정한 자리로 손을 둠
+function armTo(g, sh, hd, B, sleeve, hand) {
+  const ex = sh[0], ey = sh[1] + B.up;
+  thick(g, sh[0], sh[1], ex, ey, B.armW, sleeve);
+  thick(g, ex, ey, hd[0], hd[1], B.armW, sleeve);
+  box(g, hd[0] - 1, hd[1] - 1, 2, 2, hand);
+  return hd;
+}
 function arm(g, sh, ang, B, sleeve, hand) {
   const [a1, a2] = ang || [10, 10];
   const [d1x, d1y] = dirv(a1), [d2x, d2y] = dirv(a2);
@@ -509,30 +1100,6 @@ function arm(g, sh, ang, B, sleeve, hand) {
   thick(g, ex, ey, hx, hy, B.armW, sleeve);
   box(g, Math.round(hx) - 1, Math.round(hy) - 1, 2, 2, hand);
   return [Math.round(hx), Math.round(hy)];
-}
-
-function drawSpriteHead(g, L, x, y, B) {
-  const w = B.headW, h = B.headH, skin = L.skin, skinD = dark(skin, 0.25);
-  box(g, x, y, w, h, skin);
-  g.clearRect(x, y, 1, 1);
-  g.clearRect(x + w - 1, y, 1, 1);
-  g.clearRect(x, y + h - 1, 1, 1);
-  box(g, x + 1, y + h - 1, w - 3, 1, skinD);
-  plot(g, x + 3, y + 4, skinD);
-  plot(g, x + 3, y + 5, skinD);
-  const ex = x + w - 3;
-  plot(g, ex, y + 4, '#1c1420');
-  plot(g, ex, y + 5, '#1c1420');
-  plot(g, x + w, y + 5, skin);
-  plot(g, x + w - 2, y + 7, dark(skin, 0.35));
-  (SHAIR[L.sHair] || SHAIR.short)(g, x, y, w, h, L.hair, L);
-  if (L.extras && L.extras.some((e) => e.startsWith('beard'))) {
-    const bc = L.beard || L.hair;
-    box(g, x + 3, y + 6, w - 3, 3, bc);
-    plot(g, x + w - 2, y + 7, dark(bc, 0.4));
-    if (L.extras.includes('beard_long')) box(g, x + 4, y + 9, w - 4, 4, bc);
-  }
-  if (L.extras && L.extras.includes('mask')) box(g, x + w - 5, y + 6, 5, 3, L.cloth2 || '#7c7c84');
 }
 
 // ═════════════════ 괴물 스프라이트 ═════════════════
