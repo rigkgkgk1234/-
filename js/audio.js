@@ -2,8 +2,8 @@
 let ctx = null, master, musicBus, sfxBus, ambBus, verb, verbSend, noiseBuf;
 const vol = { music: 0.8, sfx: 0.9 };
 // 설정 음량(0~1) → 실제 크기: 귀에 고르게 들리도록 제곱 곡선에 배율을 곱함
-// (기본값에서 음악 평균 약 -17 dBFS, 효과음 최고 약 -6 dBFS 가 되게 맞춤)
-const MUSIC_K = 1.0, AMB_K = 1.1, SFX_K = 3.0;
+// (기본값에서 음악 평균 약 -11 ~ -14 dBFS, 효과음 최고 약 -1 ~ -9 dBFS. 100%로 올려도 0 dBFS를 넘지 않음)
+const MUSIC_K = 1.8, AMB_K = 2.0, SFX_K = 5.0;
 const curve = (v) => Math.max(0, Math.min(1, v)) ** 2;
 
 export function initAudio() {
@@ -16,16 +16,16 @@ export function initAudio() {
   ctx = new AC();
   // 부드러운 압축 → 마지막에 소리가 찢어지지 않게 막는 리미터
   const limit = ctx.createDynamicsCompressor();
-  limit.threshold.value = -1.5;
+  limit.threshold.value = -1.2;
   limit.knee.value = 0;
   limit.ratio.value = 20;
   limit.attack.value = 0.002;
   limit.release.value = 0.1;
   limit.connect(ctx.destination);
   const comp = ctx.createDynamicsCompressor();
-  comp.threshold.value = -12;
+  comp.threshold.value = -14;
   comp.knee.value = 10;
-  comp.ratio.value = 3;
+  comp.ratio.value = 4;
   comp.connect(limit);
   master = ctx.createGain();
   master.gain.value = 1;

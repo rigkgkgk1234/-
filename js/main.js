@@ -51,6 +51,7 @@ class Game {
     this.base = null;
     this.runTok = 0;
     this.stage.overlays.push((g, t) => this.explore.drawMarks(g, t));
+    this.stage.uiMarks.push((g, t, camX) => this.explore.drawWalkMark(g, t, camX));
     this.applySettings();
     this.bindSystem();
   }

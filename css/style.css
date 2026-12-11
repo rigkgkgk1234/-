@@ -318,6 +318,17 @@ button {
   color: var(--amber);
   border-color: var(--amber);
 }
+/* 가로 화면: 자동 · 빨리 · 기록 단추를 크게 (이름표처럼 대화창 윗선에 걸침) */
+body:not(.portrait) #dctl {
+  top: auto;
+  bottom: calc(100% - 0.55em);
+  gap: 6px;
+}
+body:not(.portrait) #dctl button {
+  font-size: 0.86em;
+  padding: 0.38em 0.95em;
+  min-width: 2.8em;
+}
 
 /* ───── 선택지 ───── */
 /* 가로 화면: 대화창은 그대로 두고, 그 위 무대 가운데에 선택지를 띄움 */
@@ -571,11 +582,16 @@ button {
   color: var(--gold);
   font-size: 1em;
 }
+/* 조사 · 대화 단추도 방향 단추와 같은 크기 (글자가 길면 옆으로만 늘어남) */
 #walkpad #padAct {
-  width: 4em;
+  width: auto;
+  min-width: calc(3em / 0.9);
+  height: calc(3em / 0.9);
+  padding: 0 0.5em;
   margin-left: auto;
   margin-right: 0.6em;
-  font-size: 0.85em;
+  font-size: 0.9em;
+  white-space: nowrap;
 }
 #walkpad #padAct.dim {
   opacity: 0.35;
@@ -650,6 +666,24 @@ body.nomobile #walkpad {
   color: var(--dim);
   font-size: 0.78em;
   margin-top: 0.15em;
+}
+/* 저장 목록: 가장 최근에 저장한 칸 */
+.btn.latest {
+  border-color: var(--amber);
+  background: linear-gradient(90deg, rgba(240, 184, 96, 0.16), rgba(40, 32, 50, 0.9) 70%);
+  box-shadow: inset 3px 0 0 var(--amber);
+}
+.btn.latest small {
+  color: #d8c8a8;
+}
+.badge {
+  display: inline-block;
+  margin-left: 0.6em;
+  padding: 0.05em 0.5em;
+  font-size: 0.72em;
+  vertical-align: 0.1em;
+  color: #1a1420;
+  background: var(--amber);
 }
 .small {
   font-size: 0.8em;
@@ -1261,7 +1295,9 @@ body.portrait #walkpad button {
   height: 4em;
 }
 body.portrait #walkpad #padAct {
-  width: 6em;
+  width: auto;
+  min-width: calc(4em / 0.9);
+  height: calc(4em / 0.9);
 }
 body.portrait #bparty {
   top: calc(var(--sy) - 6px);

@@ -35,6 +35,7 @@ export class Stage {
     this.hidden = new Set(); // 꺼진 조명 id
     this.dimmed = new Map();
     this.overlays = []; // (g, t) => void
+    this.uiMarks = []; // 조명 · 색 필터 위에 그리는 표시 (어두운 곳에서도 보이게)
     this.shakeOn = true;
   }
 
@@ -332,6 +333,7 @@ export class Stage {
       }
       g.restore();
     }
+    for (const o of this.uiMarks) o(g, this.t, camX);
     // 숫자
     this.drawTexts(g);
     if (this.flashA > 0) {

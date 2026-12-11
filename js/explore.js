@@ -129,7 +129,12 @@ export class Explore {
       return;
     }
     this.pointer = { x: e.clientX, t: performance.now() };
-    this.walkTarget = { x: wx };
+    this.walkTarget = { x: this.walkable(wx) };
+  }
+  // 걸을 수 있는 범위 (화면 끝을 눌러도 목표 표시가 닿을 수 있는 곳에)
+  walkable(x) {
+    const S = this.scene;
+    return clamp(x, 12, (S ? S.width : W) - 12);
   }
   pointerUp() {
     if (this.pointer) {
@@ -179,7 +184,7 @@ export class Explore {
       if (dir) this.walkTarget = null;
       if (this.pointer) {
         const [sx] = G.ui.toStage(this.pointer.x, 0);
-        this.walkTarget = { x: sx + st.camX };
+        this.walkTarget = { x: this.walkable(sx + st.camX) };
       }
     }
     let moving = false;
@@ -280,6 +285,62 @@ export class Explore {
   }
   verbOf(o) {
     return o.verb || (o.kind === 'npc' || o.kind === 'ghost' ? '대화' : o.kind === 'exit' ? '이동' : '조사');
+  }
+
+  // 눌러서 걸어가는 곳: 바닥에 둥근 표시. 다 걸으면(또는 멈추면) 잠깐 흐려지며 사라짐
+  drawWalkMark(g, t, camX) {
+    const wt = this.active && !this.g.busy() ? this.walkTarget : null;
+    if (wt) {
+      if (!this.mark || this.mark.out != null) this.mark = { x: wt.x, t0: t, out: null };
+      this.mark.x = wt.x;
+    } else if (this.mark && this.mark.out == null) this.mark.out = t;
+    const m = this.mark;
+    if (!m) return;
+    if (!this.active) return void (this.mark = null);
+    const fade = m.out == null ? 1 : 1 - (t - m.out) / 0.18;
+    if (fade <= 0) return void (this.mark = null);
+    const age = t - m.t0;
+    const grow = Math.min(1, 0.55 + age * 4); // 눌렀을 때 작게 → 제 크기로
+    const x = Math.round(m.x - camX), y = GROUND + 1;
+    if (x < -20 || x > W + 20) return;
+    // 도트 타원 테두리: 줄마다 바깥 줄이 덮지 않는 칸만 칠함 (끊김 없는 고리)
+    const ring = (rx, ry, col, a, dy = 0) => {
+      g.globalAlpha = a * fade;
+      g.fillStyle = col;
+      const ext = (k) => (Math.abs(k) > ry ? -1 : Math.round(rx * Math.sqrt(Math.max(0, 1 - (k / (ry + 0.5)) ** 2))));
+      for (let k = -ry; k <= ry; k++) {
+        const e = ext(k), o = ext(k === 0 ? 1 : k + Math.sign(k)); // 바깥쪽 이웃 줄
+        const yy = y + k + dy;
+        if (Math.abs(k) === ry) g.fillRect(x - e, yy, e * 2 + 1, 1);
+        else {
+          const from = Math.max(o + 1, 0), w = e - from + 1;
+          if (w > 0) {
+            g.fillRect(x - e, yy, w, 1);
+            g.fillRect(x + from, yy, w, 1);
+          }
+        }
+      }
+    };
+    // 퍼져 나가는 물결
+    const p = (age * 1.2) % 1;
+    ring(Math.round(8 + p * 8), 2 + Math.round(p * 2), '#f0b860', 0.6 * (1 - p));
+    // 바닥 고리: 아래에 어두운 그림자 한 줄, 위에 밝은 고리
+    const rx = Math.round(8 * grow), ry = grow < 0.8 ? 1 : 2;
+    ring(rx, ry, '#100c16', 0.8, 1);
+    ring(rx, ry, '#ffd890', 1);
+    g.globalAlpha = fade;
+    g.fillStyle = '#f0b860';
+    g.fillRect(x, y, 1, 1);
+    // 위에서 가리키는 작은 화살표 (통통 튐)
+    const by = y - 14 + Math.round(Math.sin(t * 6) * 1.5);
+    g.fillStyle = '#100c16';
+    g.fillRect(x - 4, by - 1, 9, 1);
+    for (let i = 0; i < 4; i++) g.fillRect(x - 4 + i, by + i, 9 - i * 2, 1);
+    g.fillRect(x, by + 4, 1, 1);
+    g.fillStyle = '#ffd890';
+    for (let i = 0; i < 3; i++) g.fillRect(x - 3 + i, by + i, 7 - i * 2, 1);
+    g.fillRect(x, by + 3, 1, 1);
+    g.globalAlpha = 1;
   }
 
   // 아직 조사하지 않은 곳에 작은 반짝임

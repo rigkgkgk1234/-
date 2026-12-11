@@ -552,11 +552,15 @@ export class UI {
     const body = h('div', {});
     const slots = mode === 'save' ? ['s1', 's2', 's3'] : ['auto', 's1', 's2', 's3'];
     const CH = ['서장', '1장', '2장', '3장', '4장', '5장', '종장'];
+    // 이 목록에서 가장 최근에 저장한 칸을 강조
+    let latest = null;
+    for (const s of slots) if (M.saves[s] && (!latest || (M.saves[s].time || 0) > (M.saves[latest].time || 0))) latest = s;
     for (const s of slots) {
       const d = M.saves[s];
       const label = s === 'auto' ? '자동 저장' : '기록 ' + s.slice(1);
       const info = d ? `${CH[d.chapter] || ''} · ${d.place || ''} · ${fmtTime(d.playtime || 0)}  —  ${new Date(d.time).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : '비어 있음';
-      const b = h('button', { class: 'btn', disabled: mode === 'load' && !d }, label, h('small', { text: info }));
+      const isNew = s === latest;
+      const b = h('button', { class: 'btn' + (isNew ? ' latest' : ''), disabled: mode === 'load' && !d }, label, isNew && h('span', { class: 'badge', text: '최근' }), h('small', { text: info }));
       b.addEventListener('click', async () => {
         if (mode === 'save') {
           if (d && !(await this.confirm('이 기록을 덮어쓸까요?'))) return this.openSaves(mode, onDone);
