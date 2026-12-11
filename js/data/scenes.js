@@ -240,7 +240,7 @@ export const SCENES = {
       { id: 'l_old', kind: 'npc', look: 'villager_m', x: 330, face: -1, run: 'l_old', label: '늙은 짐꾼' },
       { id: 'l_woman', kind: 'npc', look: 'villager_f', x: 420, face: -1, run: 'l_woman', label: '빵 굽는 여자' },
       { id: 'l_mira', kind: 'npc', look: 'mira', x: 510, face: -1, run: 'l_mira', label: '미라' },
-      { id: 'l_go', kind: 'exit', x: 780, label: '대감시관의 관저로', run: 'l_go', dir: 1 },
+      { id: 'l_go', kind: 'exit', x: 780, label: '대감시관의 관저', run: 'l_go', dir: 1 },
     ],
   },
   study: {

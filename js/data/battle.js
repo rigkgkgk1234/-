@@ -212,6 +212,6 @@ export const ENCOUNTERS = {
   flood: {
     scene: 'tower', cam: 300, enemies: ['flood', 'shade3', 'shade3'], music: 'boss', survive: 4,
     waves: { 1: ['shade3'], 2: ['flood'], 3: ['shade3', 'shade3'] },
-    events: [{ at: 'start', say: [['세린/진지', '등불이 깨졌어! 회색이 밀려온다!'], ['이안/진지', '버텨! 사람들이 탑을 빠져나갈 때까지!']] }],
+    events: [{ at: 'start', say: [['세린/진지', '등불이 깨졌어! 회색이 밀려온다!'], ['이안/진지', '사람들이 탑을 빠져나갈 때까지 버텨!']] }],
   },
 };

@@ -456,9 +456,16 @@ export class UI {
     return false;
   }
   confirm(text, yes = '예', no = '아니오') {
+    // 창을 닫으면 onClose가 불리므로, 누른 단추의 답을 먼저 정해 두어야 '예'가 '아니오'로 바뀌지 않음
     return new Promise((res) => {
-      const body = h('div', {}, h('p', { style: { lineHeight: '1.6' }, text }), h('button', { class: 'btn', text: yes, onclick: () => (M.done(), res(true)) }), h('button', { class: 'btn', text: no, onclick: () => (M.done(), res(false)) }));
-      const M = this.openModal('확인', body, { onClose: () => res(false) });
+      let answered = false;
+      const answer = (v) => {
+        if (answered) return;
+        answered = true;
+        res(v);
+      };
+      const body = h('div', {}, h('p', { style: { lineHeight: '1.6' }, text }), h('button', { class: 'btn', text: yes, onclick: () => (answer(true), M.done()) }), h('button', { class: 'btn', text: no, onclick: () => (answer(false), M.done()) }));
+      const M = this.openModal('확인', body, { onClose: () => answer(false) });
     });
   }
 
