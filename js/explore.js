@@ -181,6 +181,7 @@ export class Explore {
     P.face = this.ox(o) >= P.x ? 1 : -1;
     const a = st.actors.get('o:' + o.id);
     if (a && o.kind !== 'mon' && !o.noTurn) a.face = P.x >= a.x ? 1 : -1;
+    this.g.ui.cast.add('o:' + o.id);
     sfx(o.kind === 'exit' ? 'step' : 'tick');
     // 대화 중에 저장하면 이 직전으로 돌아옴
     this.g.markExplore();

@@ -230,8 +230,9 @@ export class Stage {
     });
   }
 
-  spriteFor(a) {
-    const t = this.t + a.bob;
+  // still: 움직이는 그림 대신 첫 그림 (크기 재기용)
+  spriteFor(a, still = false) {
+    const t = still ? 0 : this.t + a.bob;
     if (a.kind === 'mon') return monster(a.look, Math.floor(t * 5) % 4);
     let pose = a.pose;
     if (!pose) pose = a.walking ? 'walk' + (Math.floor(t * 8) % 4) : 'idle' + (Math.floor(t * 1.6) % 2);

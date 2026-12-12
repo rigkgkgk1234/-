@@ -94,7 +94,7 @@ button {
   background: #000;
   overflow: hidden;
 }
-/* 그림판: 보통은 무대와 같은 크기. 세로 화면 전투에선 더 크게 그리고 양옆(과 빈 하늘 · 바닥)을 잘라 냄 (--cx, --cy, --cw, --ch) */
+/* 그림판: 가로 화면에선 무대와 같은 크기. 세로 화면에선 더 크게 그리고 양옆(전투는 빈 하늘 · 바닥도)을 잘라 냄 (--cx, --cy, --cw, --ch: #stage 에 걸림) */
 #cv {
   position: absolute;
   top: var(--cy, 0px);

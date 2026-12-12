@@ -583,7 +583,10 @@ class Game {
   // ───── 명령 ─────
   actorId(id) {
     if (this.stage.actors.has(id)) return id;
-    if (this.stage.actors.has('o:' + id)) return 'o:' + id;
+    if (this.stage.actors.has('o:' + id)) {
+      this.ui.cast.add('o:' + id);
+      return 'o:' + id;
+    }
     return id;
   }
   parseOpts(argv) {

@@ -1,6 +1,6 @@
 // 화면 UI: 대화창 · 선택지 · 알림 · 메뉴 · 기록 · 설정 · 타이틀 · 엔딩
 import { $, h, esc, makeCanvas, clamp, fmtTime, onTap } from './util.js';
-import { portrait } from './art.js';
+import { portrait, spriteSpan } from './art.js';
 import { iconHTML, iconTokens, installIcons } from './icons.js';
 import { LOOKS, SPEAKERS, EXPR } from './data/looks.js';
 import { TRUST, ITEMS, NAMES, PARTY_INFO } from './state.js';
@@ -14,6 +14,21 @@ export function josa(word, a, b) {
 }
 
 const SPEEDS = [28, 50, 90, 9999];
+// 화면 왼쪽 끝 o (무대 좌표, 화면 폭 V)를 lo~hi 에서 p 에 가장 가깝게 고르되, 화면 끝이 사람(opt) 몸을 가르지 않게.
+// 무대 자체의 끝(0 · 480)은 원래 보이는 끝이므로 괜찮음. 그런 자리가 없으면 null
+function fitEdges(p, lo, hi, V, opt) {
+  const bad = (o) => opt.some(([a0, a1]) => (o > 0.5 && o > a0 - 1 && o < a1 + 1) || (o + V < 479.5 && o + V > a0 - 1 && o + V < a1 + 1));
+  const cand = [p, lo, hi];
+  for (const [a0, a1] of opt) cand.push(a0 - 1, a1 + 1, a0 - 1 - V, a1 + 1 - V);
+  let best = null;
+  for (let c of cand) {
+    c = clamp(c, lo, hi);
+    if (!bad(c) && (best == null || Math.abs(c - p) < Math.abs(best - p))) best = c;
+  }
+  return best;
+}
+// 세로 화면 이야기 · 탐색에서 무대를 얼마나 크게 그릴지 (양옆은 사람을 따라 잘라 냄)
+const PZ = 1.2;
 
 // 대사 HTML: 문장마다 하나의 덩어리(.sn, inline-block)로 감쌈
 //  → 줄 끝에 남은 자리에 다 들어가지 않는 문장은 중간에서 끊기지 않고 통째로 다음 줄에서 시작
@@ -72,6 +87,8 @@ const MUTE = '.,!?…~-—()\'"‘’“”「」『』';
 export class UI {
   constructor(game) {
     this.g = game;
+    // 세로 화면에서 화면 안에 꼭 들어와야 하는 탐색 사람들 (말을 건 사람 · 말하거나 대본이 움직인 사람)
+    this.cast = new Set();
     this.backlog = [];
     this.auto = false;
     this.skip = false;
@@ -140,7 +157,7 @@ export class UI {
     const portrait = vh - sh > Math.min(260, vh * 0.32) && vw < vh * 1.1;
     let sx, sy;
     // 그림판(무대 그림)의 실제 크기 · 위치: 보통은 보이는 무대와 같음. 세로 화면 전투에선 더 크게 그리고 양옆을 잘라 냄
-    let cw, cx = 0, cy = 0, ch;
+    let cw, cx = 0, cy = 0, ch, pf = false;
     const scale = this.g.meta.settings.fontSize || 1;
     const fs = portrait ? clamp(vw / 25, 13, 19) : clamp(sw / 44, 12, 22);
     if (portrait) {
@@ -177,8 +194,11 @@ export class UI {
         // 남는 높이는 위아래로 나눔 (빈 곳이 한쪽에 몰리지 않게)
         sy = Math.round(sat + clamp((vh - sat - sab - sh - below) / 2, 4, vh));
       } else {
+        // 이야기 · 탐색: 무대를 20% 크게 그림. 양옆으로 잘리는 자리는 frame() 이 사람을 따라 정함
+        sh = Math.round((vw * PZ * 9) / 16);
         // 무대를 화면 세로 한가운데에 둠 — 위쪽은 선택지 · 일행 상태, 아래쪽은 대화창 · 명령 자리
         sy = Math.round(sat + (vh - sat - sab - sh) / 2);
+        pf = true;
       }
     } else {
       sx = (vw - sw) / 2;
@@ -190,21 +210,106 @@ export class UI {
     R.setProperty('--sy', sy + 'px');
     R.setProperty('--sw', sw + 'px');
     R.setProperty('--sh', sh + 'px');
-    ch = ch || sh;
-    R.setProperty('--cx', cx + 'px');
-    R.setProperty('--cy', cy + 'px');
-    R.setProperty('--cw', cw + 'px');
-    R.setProperty('--ch', ch + 'px');
     R.setProperty('--fs', fs * scale + 'px');
     R.setProperty('--ipx', Math.max(1, Math.round((fs * scale) / 8)) + 'px'); // 도트 아이콘 한 칸 크기
     document.body.classList.toggle('portrait', portrait);
     this.isPortrait = portrait;
     // 선택지가 떠 있는 동안 화면을 돌리면 대화창도 그 방향에 맞게 (세로: 감춤, 가로: 보임)
     if (this.choice && this.choiceDlg) this.dlg.classList.toggle('hidden', portrait);
-    // 무대 좌표 ↔ 화면 좌표 변환은 그림판 전체 기준
-    this.stageRect = { x: sx + cx, y: sy + cy, w: cw, h: ch };
     document.body.classList.toggle('bzoom', !!(portrait && this.bview));
+    this.pf = pf ? { vw, sx, sy, sh } : null;
+    if (pf) this.frame(0, true);
+    else this.setCanvas(sx, sy, cx, cy, cw, ch || sh);
   }
+  // 그림판 자리 · 크기 (무대 칸 안에서). 무대 좌표 ↔ 화면 좌표 변환도 그림판 전체 기준
+  setCanvas(sx, sy, cx, cy, cw, ch) {
+    this.stageRect = { x: sx + cx, y: sy + cy, w: cw, h: ch };
+    const key = cx + ',' + cy + ',' + cw + ',' + ch;
+    if (key === this._cvKey) return;
+    this._cvKey = key;
+    // 무대 칸에만 걸어 둠 (문서 전체에 걸면 바뀔 때마다 모든 글상자를 다시 계산함)
+    const C = $('#stage').style;
+    C.setProperty('--cx', cx + 'px');
+    C.setProperty('--cy', cy + 'px');
+    C.setProperty('--cw', cw + 'px');
+    C.setProperty('--ch', ch + 'px');
+  }
+  // 세로 화면 이야기 · 탐색: 크게 그린 무대에서 어디를 보여 줄지 매 장면 정함.
+  // 이야기 중에는 보이는 사람이 아무도 잘리지 않게 옆으로 밀고, 그래도 다 안 들어오면 그만큼만 덜 확대.
+  // 혼자 걸어 다닐 때는 이안을 따라감. 화면이 바뀌는 순간(장면 전환 · 카메라가 건너뜀)에는 바로 맞춤
+  frame(dt, snap = false) {
+    const P = this.pf;
+    if (!P) return;
+    const st = this.g.stage;
+    if (!st) return this.setCanvas(P.sx, P.sy, Math.round((P.vw - P.vw * PZ) / 2), 0, Math.round(P.vw * PZ), P.sh);
+    if (st.scene !== this._fScene || Math.abs(st.camX - (this._fCam ?? st.camX)) > 30) snap = true;
+    this._fScene = st.scene;
+    this._fCam = st.camX;
+    let [z, o] = this.modalOpen() && this.fz != null ? [this._fz, this._fo] : this.frameTarget();
+    this._fz = z;
+    this._fo = o;
+    if (snap || this.fz == null) {
+      this.fz = z;
+      this.fo = o;
+    } else {
+      const k = 1 - Math.exp(-dt * 5);
+      this.fz += (z - this.fz) * k;
+      this.fo += (o - this.fo) * k;
+      if (Math.abs(z - this.fz) < 0.002) this.fz = z;
+      if (Math.abs(o - this.fo) < 0.3) this.fo = o;
+    }
+    const cw = Math.round(P.vw * this.fz), ch = Math.round((cw * 9) / 16);
+    const cx = clamp(Math.round((-this.fo / 480) * cw), P.vw - cw, 0);
+    this.setCanvas(P.sx, P.sy, cx, Math.round((P.sh - ch) / 2), cw, ch);
+    // 확대가 다 바뀌면 글자 층 해상도도 새 크기에 맞춤
+    if (this.fz === z && this._hiZ !== z) {
+      this._hiZ = z;
+      st.hiStale = true;
+    }
+  }
+  // 보여 줄 범위: [확대 배율, 왼쪽 끝 (무대 좌표)]
+  // 이야기에 나오는 사람(대본이 세운 사람 · 말을 건 사람 · 말하거나 움직인 사람)은 모두 화면 안에.
+  // 탐색 화면에 그냥 서 있는 마을 사람은 화면 끝에 반쯤 걸리지 않게 (아예 들어오거나 아예 빠지거나)
+  frameTarget() {
+    const G = this.g, st = G.stage, V0 = 480 / PZ;
+    if (!st || !st.scene || !G.explore) return [PZ, (480 - V0) / 2];
+    const camX = st.camX;
+    if (G.explore.active && !G.busy()) {
+      this.cast.clear();
+      // 혼자 걸을 때: 카메라가 이미 이안을 가운데 쪽에 두므로 그대로 두고, 무대 끝으로 가면 그쪽 끝까지 보여 줌
+      const me = st.actors.get('ian');
+      if (me) {
+        const x = me.x - camX;
+        return [PZ, clamp(clamp((480 - V0) / 2, x + 40 - V0, x - 40), 0, 480 - V0)];
+      }
+    }
+    let L = 1e9, R = -1e9;
+    const opt = [];
+    for (const a of st.actors.values()) {
+      if (!a.visible || a.alpha <= 0.02) continue;
+      // 걷기 · 숨쉬기 그림마다 폭이 한두 칸씩 달라 화면이 떨리지 않게 첫 그림으로 잼
+      const s = st.spriteFor(a, true), [l, r] = spriteSpan(s), x = Math.round(a.x - camX);
+      const x0 = a.face < 0 ? x + s.ax - r : x - s.ax + l, x1 = a.face < 0 ? x + s.ax - l : x - s.ax + r;
+      if (x1 <= 0 || x0 >= 480) continue;
+      if (a.id.startsWith('o:') && !this.cast.has(a.id)) opt.push([x0, x1]);
+      else {
+        L = Math.min(L, x0 - 6);
+        R = Math.max(R, x1 + 6);
+      }
+    }
+    // 무대 끝에 붙어 선 사람은 여유 없이 무대 끝까지만
+    L = Math.max(0, L);
+    R = Math.min(480, R);
+    for (let z = PZ; ; z = Math.max(1, z - 0.02)) {
+      const V = 480 / z, lo = Math.max(0, R - V), hi = Math.min(480 - V, L);
+      if (lo <= hi + 0.01) {
+        const o = fitEdges(clamp((480 - V) / 2, lo, Math.max(lo, hi)), lo, Math.max(lo, hi), V, opt);
+        if (o != null) return [z, o];
+      }
+      if (z === 1) return [1, 0];
+    }
+  }
+
   // 세로 화면 전투에서 확대해 보여 줄 무대 범위 (무대 좌표 x0~x1, 일행 수 n). null 이면 원래대로
   setBattleView(v) {
     this.bview = v;
@@ -248,6 +353,7 @@ export class UI {
     const info = this.speakerInfo(n);
     this.dlg.classList.remove('hidden');
     this.dname.textContent = info.name;
+    if (info.look) for (const a of this.g.stage.actors.values()) if (a.look === info.look && a.id.startsWith('o:')) this.cast.add(a.id);
     if (info.look) {
       this.port.classList.remove('none');
       this.port.classList.toggle('think', info.think);
@@ -336,6 +442,7 @@ export class UI {
   }
 
   update(dt) {
+    this.frame(dt);
     // 메뉴 · 쪽지가 열려 있는 동안에는 자동 진행과 선택 시간 제한을 멈춤
     const paused = this.modalOpen();
     const T = this.typing;

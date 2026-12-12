@@ -1025,6 +1025,25 @@ export function spriteTop(s) {
   return v;
 }
 
+// 그림에서 실제로 칠해진 가로 범위 [왼쪽, 오른쪽+1] (그림마다 한 번만 잼)
+const spanCache = new WeakMap();
+export function spriteSpan(s) {
+  let v = spanCache.get(s);
+  if (!v) {
+    const c = s.c, w = c.width, d = c.getContext('2d').getImageData(0, 0, w, c.height).data;
+    let l = w, r = 0;
+    for (let i = 3, n = 0; i < d.length; i += 4, n++)
+      if (d[i] > 20) {
+        const x = n % w;
+        if (x < l) l = x;
+        if (x >= r) r = x + 1;
+      }
+    v = r > l ? [l, r] : [0, w];
+    spanCache.set(s, v);
+  }
+  return v;
+}
+
 export function sprite(lookId, pose = 'idle0') {
   const key = lookId + ':' + pose;
   let s = sprCache.get(key);
