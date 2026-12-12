@@ -3,14 +3,14 @@ export default `
 == ch5_start
 @chapter 5
 @scene capital_gate 0
-@actor ian 110 1 light=off
-@actor mira 80 1
+@actor ian 126 1 light=off
+@actor mira 102 1
 @if p_bran
-  @actor bran 140 1
+  @actor bran 150 1
 @if p_serin
-  @actor serin 50 1
+  @actor serin 78 1
 @if p_corwin
-  @actor corwin 30 1
+  @actor corwin 56 1
 @music capital
 회색을 빠져나온 지 하루가 지난 동지 전날 저녁, 왕도의 성벽이 하늘을 가로막고 서 있다.
 성벽 너머 하늘이 해가 진 뒤에도 하얗게 빛난다. 대등의 빛이다.
@@ -18,10 +18,10 @@ export default `
 미라/진지: 이상해. 저렇게 밝은데, 하나도 따뜻해 보이지 않아.
 @if names >= 3
   미라/미소: 그리고 있잖아, 오빠. 우리가 이름을 불러 준 사람들이 회색에서부터 내 등불 곁에서 조용히 따라오고 있어.
-@actor gguard1 420 -1 look=guard
-@actor gguard2 460 -1 look=guard
-@move ian 340 wait=no
-@move mira 310
+@actor gguard1 400 -1 look=guard
+@actor gguard2 428 -1 look=guard
+@move ian 320 wait=no
+@move mira 290
 경비병/분노: 멈춰라! 회색 쪽에서 걸어오는 자들이라니. 사람이냐, 재그림자냐!
 @if p_bran
   @goto ch5_gate_bran
@@ -30,7 +30,7 @@ export default `
 @goto ch5_gate_closed
 
 == ch5_gate_bran
-@move bran 380
+@move bran 360
 브란/진지: 등불 기사 브란이다. 하솔의 시종을 호송해 왔다.
 경비병/놀람: 브, 브란 경? 회색을 넘어서요? 그런 호송은 기록에 없습니다!
 브란/진지: 그럼 오늘 기록하면 되겠군. 문을 열어라.
@@ -74,8 +74,8 @@ export default `
   이안/생각: 성벽 아래로 오물이 흘러나오는 배수로가 보인다. 사람 하나는 기어서 지나갈 수 있겠다.
 @fade out 600
 @scene lower 0
-@actor ian 40 1 light=off
-@actor mira 20 1
+@actor ian 82 1 light=off
+@actor mira 56 1
 @fade in 600
 배수로를 기어 나오자, 회색에서부터 냄새를 맡고 따라온 것들이 어둠 속에서 몸을 일으켰다.
 @battle sewer
@@ -86,14 +86,14 @@ export default `
 == ch5_lower
 @checkpoint
 @scene lower 0
-@actor ian 60 1 light=off
-@actor mira 30 1
+@actor ian 82 1 light=off
+@actor mira 56 1
 @music tension
 왕도의 아랫마을에는 성벽 그늘을 따라 집들이 다닥다닥 붙어 있다. 대등이 가장 밝게 보이고, 재가 가장 먼저 내리는 곳이다.
 @if host_bran
   @actor nia 300 -1
-  @actor bran 100 1
-  @move nia 140
+  @actor bran 108 1
+  @move nia 150
   니아/웃음: 아빠!
   브란/미소: 니아.
   열두 살 소녀가 브란의 허리에 매달린다. 브란은 갑옷을 입은 채로 어색하게 딸의 머리를 쓰다듬는다.
@@ -205,17 +205,17 @@ export default `
 == ch5_study
 @checkpoint
 @scene study 0
-@actor ian 110 1 light=off
-@actor mira 80 1
+@actor ian 126 1 light=off
+@actor mira 102 1
 @if p_bran
-  @actor bran 140 1
+  @actor bran 150 1
 @if p_serin
-  @actor serin 50 1
+  @actor serin 78 1
 @if p_corwin
-  @actor corwin 30 1
+  @actor corwin 56 1
 @actor varek 400 -1
 @if bran_state=='left'
-  @actor bran 440 -1
+  @actor bran 420 -1
 @music capital
 벽난로가 타는 넓은 방이다. 벽에는 흰 시종 망토를 두르고 웃는 소녀의 초상화가 걸려 있다.
 창가에 백발의 사내가 서 있다. 등불 기사단의 대감시관 바렉이다.
@@ -502,7 +502,7 @@ export default `
 @scene safehouse 160
 @music night
 @actor ian 160 1 light=off
-@actor mira 80 1
+@actor mira 100 1
 @if p_serin
   @actor serin 270 -1
 @if p_corwin
@@ -533,14 +533,14 @@ export default `
 @checkpoint
 @scene plaza 0
 @music capital
-@actor ian 120 1 light=off
-@actor mira 90 1
+@actor ian 128 1 light=off
+@actor mira 102 1
 @if p_bran
-  @actor bran 150 1
+  @actor bran 154 1
 @if p_serin
-  @actor serin 60 1
+  @actor serin 78 1
 @if p_corwin
-  @actor corwin 40 1
+  @actor corwin 56 1
 해 질 녘, 등불 광장은 사람들로 가득하다. 흰 꽃잎이 뿌려지고, 북이 울린다. 탑의 문 앞에 기사들이 늘어서 있다.
 사람들이 회색을 넘어온 시종을 알아보고 수군거린다. 누군가는 꽃을 던지고, 누군가는 운다.
 @if kid_song
@@ -560,11 +560,11 @@ export default `
 @sfx boom
 @shake 5 0.6
 광장 한쪽에서 폭음이 울린다. 사람들이 비명을 지르며 흩어진다. 붉은 천을 두른 자들이 지붕에서 뛰어내린다.
-@actor kas 520 -1
+@actor kas 420 -1
 카스/분노: 이안! 탑 앞에서 다시 보자고 수도원에서 말했지.
 카스/분노: 그 아이는 내 계획의 불씨다. 등불째로 내놔라!
 @battle kas_tower
-@actor kas 520 -1 pose=kneel
+@actor kas 420 -1 pose=kneel
 카스/아픔: 크윽…
 카스/진지: 너희는 그 아이를 불에 넣으러 가는 거냐, 아니면…
 카스/냉소: 됐다. 어느 쪽이든 내 알 바 아니지. 하지만 이건 가져가라.
@@ -604,7 +604,7 @@ export default `
 @goto ch5_tower
 
 == ch5_plaza_gate
-@actor tg1 520 -1 look=knight
+@actor tg1 420 -1 look=knight
 등불 기사/분노: 멈춰라! 시종만 들어간다. 호위는 여기까지다!
 @if wanted
   등불 기사/분노: 저자가 탈주한 호위다! 시종을 빼돌리려 한다!
@@ -618,14 +618,14 @@ export default `
 @checkpoint
 @scene tower 0
 @music boss
-@actor ian 100 1 light=off
-@actor mira 70 1
+@actor ian 126 1 light=off
+@actor mira 102 1
 @if p_bran
-  @actor bran 130 1
+  @actor bran 150 1
 @if p_serin
-  @actor serin 40 1
+  @actor serin 78 1
 @if p_corwin
-  @actor corwin 20 1
+  @actor corwin 56 1
 끝없이 이어지는 나선 계단의 벽마다, 삼백 년 동안 불에 들어간 시종들의 이름이 천장까지 빽빽하게 새겨져 있다.
 미라/진지: 이름이… 다 여기 있었네. 아무도 불러 주지 않는 이름들.
 @if bran_turn || bran_state=='left'
@@ -683,14 +683,14 @@ export default `
 @checkpoint
 @scene chamber 0
 @music final
-@actor ian 110 1 light=off
-@actor mira 80 1
+@actor ian 148 1 light=off
+@actor mira 124 1
 @if p_bran
-  @actor bran 50 1
+  @actor bran 100 1
 @if p_serin
-  @actor serin 30 1
+  @actor serin 78 1
 @if p_corwin
-  @actor corwin 15 1
+  @actor corwin 56 1
 @actor varek 330 -1
 방 한가운데에 거대한 수정이 떠 있다. 그 안에서 하얀 불꽃이 소리 없이 타오른다. 이것이 대등이다.
 불꽃 속에 무언가가 비친다. 수백, 수천의 얼굴이 불꽃의 결을 따라 흘러간다.

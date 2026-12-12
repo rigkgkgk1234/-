@@ -17,7 +17,7 @@ export default `
 @else
   에다/울음: 그래. 그랬겠지. 그게 호위의 일이니까.
 @if tobi_done
-  @actor tobi 200 1
+  @actor tobi 220 1
   토비가 달려오다가 이안의 손에 든 부적을 보고 걸음을 멈춘다.
   토비/울음: 미라 누나는…?
   이안은 부적을 토비의 손에 쥐여 주었다. 아무 말도 할 수 없었다.
@@ -69,13 +69,13 @@ export default `
 @fade in 1200
 봄, 미라는 이안의 칼을 등에 메고 혼자 하솔에 돌아왔다.
 @if p_bran && !bran_dead
-  @actor bran 230 1
+  @actor bran 248 1
   브란이 이안의 마지막 부탁대로 미라를 호수까지 데려다주었다.
 에다/울음: 미라… 살아 돌아왔구나. 그 녀석은…
 미라/진지: 오빠는 저 대신 불에 들어갔어요. 듣는 자가 아니라서 길어야 한 해래요.
 미라/진지: 그러니까 한 해 안에 아무도 타지 않는 길을 찾을 거예요.
 @if tobi_done
-  @actor tobi 200 1
+  @actor tobi 220 1
   토비/울음: 누나! 누나 살았어!
   미라/미소: 응. 네 부적 덕분이래. 오빠가 고맙다고 전해 달랬어.
   @hide tobi
@@ -100,8 +100,8 @@ export default `
 @scene capital_ash 200
 @music sad
 @title 일 년 뒤 / 왕도
-@actor ian 260 1 light=off
-@actor mira 230 1
+@actor ian 306 1 light=off
+@actor mira 280 1
 @fade in 1200
 대등이 깨진 그 밤, 회색은 왕도를 덮쳤다.
 @if varek_evac
@@ -125,7 +125,7 @@ export default `
 @else
   남은 사람들은 무너진 광장에 모여 새 법을 세웠다. 첫 번째 조항은 '누구도 불에 바치지 않는다'라는 단 한 줄이었다.
 @if p_serin
-  @actor serin 180 1
+  @actor serin 254 1
   세린/진지: 많이 죽었어. 우리가 죽인 거야.
   세린/진지: 그래도… 테오 같은 애는 이제 안 나와. 그거 하나는 확실해.
 미라/진지: 오빠, 회색 속에서 아직 들려. 대등이 깨질 때 함께 흩어진 사람들, 그리고 그날 밤 묻힌 사람들 목소리가.
@@ -138,7 +138,7 @@ export default `
 // ───── D1. 마지막 이름 ─────
 == ending_D1
 @fade out 1500
-@scene capital_dawn 380
+@scene capital_dawn 140
 @music memory
 @actor ian 380 1 light=off
 @actor mira 410 -1 pose=kneel
@@ -184,7 +184,7 @@ export default `
 // ───── D2. 새벽을 부르는 이름 ─────
 == ending_D2
 @fade out 1500
-@scene capital_dawn 380
+@scene capital_dawn 140
 @music hope
 @actor ian 380 1 light=off
 @actor mira 410 -1 pose=kneel

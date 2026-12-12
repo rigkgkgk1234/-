@@ -11,11 +11,11 @@ export default `
 @music calm
 숲을 빠져나오자 강이 보였다. 재 섞인 물이 느릿느릿 흐른다.
 브란은 열에 들뜬 코윈을 등에 업고 걷는다. 하루 종일 한마디도 하지 않았다.
-@move bran 360 wait=no
-@move mira 320 wait=no
+@move bran 320 wait=no
+@move mira 280 wait=no
 @if serin_fate=='prisoner'
-  @move serin 240 wait=no
-@move ian 280
+  @move serin 200 wait=no
+@move ian 240
 미라/진지: 소금 나루는 어떤 곳이에요?
 브란: 소금과 강배로 먹고사는 나루터 마을이다. 코윈의 고향이지. 강 건너 왕도로 가는 길목이라 늘 사람이 붐볐는데.
 @if serin_fate=='prisoner'
@@ -29,8 +29,8 @@ export default `
 미라/아픔: 배고프대. 여럿이서… 우리 쪽으로 오고 있어.
 @sfx whoosh
 @shake 2 0.4
-@actor rs1 430 -1 kind=mon look=shade fade=in
-@actor rs2 462 -1 kind=mon look=hound fade=in
+@actor rs1 380 -1 kind=mon look=shade fade=in
+@actor rs2 410 -1 kind=mon look=hound fade=in
 @wait 0.6
 강물 위에서 재가 피어올라 사람 모양으로 뭉친다. 갈대 사이로 재늑대 한 마리가 낮게 몸을 숙이고 다가온다.
 브란/분노: 재그림자다! 코윈을 내려놓겠다. 진형을 갖춰라!
@@ -46,23 +46,23 @@ export default `
 
 == ch2_gate
 @scene saltford 0
-@actor guard1 120 -1 look=guard
-@actor guard2 150 -1 look=guard
-@actor bran 30 1
-@actor mira 0 1
-@actor ian -30 1 light=off
+@actor guard1 166 -1 look=guard
+@actor guard2 194 -1 look=guard
+@actor bran 82 1
+@actor mira 56 1
+@actor ian 30 1 light=off
 @if serin_fate=='prisoner'
-  @actor serin -60 1
-@move bran 80 wait=no
-@move mira 50 wait=no
+  @actor serin 4 1
+@move bran 132 wait=no
+@move mira 106 wait=no
 @if serin_fate=='prisoner'
-  @move serin -10 wait=no
-@move ian 20
+  @move serin 54 wait=no
+@move ian 80
 경비병: 멈춰라! 소금 나루는 봉쇄 중이다! 외부인은… 아, 등불 기사님이십니까?
 브란/진지: 시종 호송이다. 부상자가 있다. 문을 열어라.
 경비병/놀람: 시, 시종이요? 행정관님! 행정관님, 시종이 왔습니다!
 @actor petro 420 -1
-@move petro 220
+@move petro 250
 번들거리는 비단옷을 입은 사내가 종종걸음으로 다가온다. 손가락마다 반지가 끼워져 있다.
 페트로/웃음: 이런, 이런! 하늘이 소금 나루를 버리지 않으셨군! 등불 기사단의 브란 경이시죠? 행정관 페트로입니다.
 페트로/미소: 그리고 이쪽이 올해의 시종이시군요. 아아, 눈이 참으로 맑으십니다.
@@ -364,14 +364,14 @@ export default `
 @checkpoint
 @scene saltford 280
 @music tension
-@actor ian 330 1 light=off
-@actor mira 360 1
-@actor bran 300 1
+@actor ian 411 1 light=off
+@actor mira 436 1
+@actor bran 386 1
 @if p_serin
-  @actor serin 270 1
+  @actor serin 361 1
 @actor petro 560 -1
 @actor guard1 600 -1 look=guard
-@actor ilsa 470 -1
+@actor ilsa 476 -1
 종이 열두 번 울렸다. 마지막 울림이 끝나기도 전에 등불의 잉걸이 픽 꺼진다.
 @light beacon off
 @dark 0.7
@@ -426,12 +426,12 @@ export default `
 브란/진지: …지금은 생각하지 마라. 등불부터 밝힌다.
 @set ember_voice
 @scene saltford 280
-@actor ian 330 1 light=off
-@actor mira 360 1
-@actor bran 300 1
-@actor ilsa 450 -1
+@actor ian 411 1 light=off
+@actor mira 436 1
+@actor bran 386 1
+@actor ilsa 476 -1
 @if p_serin
-  @actor serin 270 1
+  @actor serin 361 1
 @light beacon on
 @dark reset
 @sfx lamp
@@ -440,8 +440,8 @@ export default `
 일사/울음: 빛이… 빛이 돌아왔습니다.
 @music calm
 마르타가 잉걸 한 조각을 가져가 코윈의 상처를 지졌다. 새벽녘에 코윈의 열이 내렸다.
-@actor corwin 200 1
-@move corwin 280
+@actor corwin 256 1
+@move corwin 336
 코윈/미소: 대장님. 선배님. 저… 살았어요.
 브란/미소: 이 녀석. 살아서 돌아간다며. 약속은 지켰군.
 @set corwin_healed
@@ -476,8 +476,8 @@ export default `
 마지막 배가 강 한가운데를 지난다. 부두에 남은 것은 이안 일행뿐이다.
 @actor boatman 500 -1 look=villager_m
 뱃사공@villager_m: 타시오! 마지막 자리요!
-@move ian 480 wait=no
-@move mira 470
+@move ian 540 wait=no
+@move mira 520
 @set saltford evacuated
 @set corwin_stays
 @party -corwin
@@ -500,8 +500,8 @@ export default `
 @battle lamp_night
 @music sad
 재그림자를 몇 번이나 물리쳤지만 끝이 없다. 등불 기둥에 재가 엉겨 붙기 시작한다.
-@actor corwin 100 1
-@move corwin 300
+@actor corwin 150 1
+@move corwin 350
 코윈/아픔: 대장님…
 브란/놀람: 코윈! 누워 있으라고 했잖아!
 코윈은 어깨에서 피를 흘리며 등불 기둥 앞에 선다.
@@ -550,8 +550,8 @@ export default `
 브란/분노: …!
 @if p_serin
   세린/냉소: 하. 결국 너도 누구를 버릴지 고르는구나.
-@actor corwin 236 1
-@move corwin 284 26 wait=no
+@actor corwin 266 1
+@move corwin 340 26 wait=no
 의원 쪽에서 코윈이 창을 짚고 비틀거리며 나온다.
 코윈/진지: 가세요, 대장님. 저는… 여기 남을게요. 어머니가 계시니까.
 브란/울음: 코윈…

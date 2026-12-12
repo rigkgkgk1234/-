@@ -12,13 +12,13 @@ export default `
   @actor corwin 230 1
 @music wood
 서리 고개에는 바람이 눈과 재를 한꺼번에 몰아친다. 하얀 것과 잿빛인 것이 뒤섞여 내린다.
-@move bran 380 wait=no
-@move mira 340 wait=no
+@move bran 320 wait=no
+@move mira 280 wait=no
 @if p_serin
-  @move serin 270 wait=no
+  @move serin 210 wait=no
 @if p_corwin
-  @move corwin 410 wait=no
-@move ian 300
+  @move corwin 350 wait=no
+@move ian 240
 미라/진지: 눈이랑 재가 섞이니까… 세상이 반쯤 지워진 것 같아.
 @if p_corwin
   코윈/미소: 그래도 눈은 녹잖아요. 재는 안 녹지만.
@@ -28,7 +28,7 @@ export default `
 브란/진지: 재늑대다. 눈 위에 우리 발자국이 너무 또렷하게 남았군.
 @sfx whoosh
 @shake 2 0.4
-@actor ph1 456 -1 kind=mon look=hound fade=in
+@actor ph1 412 -1 kind=mon look=hound fade=in
 @wait 0.5
 브란/분노: 바위를 등져라! 온다!
 @battle pass_hounds
@@ -39,8 +39,8 @@ export default `
 
 == ch3_revenge
 @music tension
-@actor areb1 452 -1 look=rebel fade=in
-@actor areb2 474 -1 look=archer fade=in
+@actor areb1 404 -1 look=rebel fade=in
+@actor areb2 428 -1 look=archer fade=in
 바위 뒤에서 붉은 천을 두른 자들이 일어선다. 재의 손이다.
 반란군/분노: 저놈이다! 저놈이 틀림없어!
 @if serin_fate=='dead'
@@ -67,13 +67,13 @@ export default `
 == ch3_abbey
 @checkpoint
 @scene abbey 0
-@actor ian 60 1 light=off
-@actor mira 30 1
-@actor bran 100 1
+@actor ian 84 1 light=off
+@actor mira 56 1
+@actor bran 116 1
 @if p_serin
-  @actor serin 128 1
+  @actor serin 142 1
 @if p_corwin
-  @actor corwin 150 1
+  @actor corwin 166 1
 @music night
 무너진 수도원은 지붕 한쪽이 내려앉아 눈이 들이친다. 그래도 바람은 막아 준다.
 긴 회랑에 서가와 성상들이 줄지어 서 있다. 오랫동안 아무도 오지 않은 곳이다.
@@ -349,8 +349,8 @@ export default `
   @actor serin 200 1
 @if p_corwin
   @actor corwin 320 1
-@actor kas 520 -1
-@actor kreb1 560 -1 look=rebel
+@actor kas 504 -1
+@actor kreb1 528 -1 look=rebel
 @actor kreb2 600 -1 look=archer
 지하에서 올라오자 회랑에 붉은 천을 두른 자들이 서 있었다. 그 한가운데에 검은 머리의 사내가 있다.
 카스/냉소: 수도원에서 재그림자 울음이 그치길래 와 봤더니, 손님이 있었군.

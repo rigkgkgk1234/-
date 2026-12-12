@@ -63,9 +63,9 @@ export default `
 @hide sh1
 @hide sh2
 이안/아픔: 하아… 하아…
-@actor sh3 430 -1 kind=mon look=shade fade=in
-@actor sh4 480 -1 kind=mon look=shade fade=in
-@actor sh5 520 -1 kind=mon look=shade fade=in
+@actor sh3 400 -1 kind=mon look=shade fade=in
+@actor sh4 440 -1 kind=mon look=shade fade=in
+@actor sh5 478 -1 kind=mon look=shade fade=in
 @shake 2 0.4
 이안/분노: 끝이 없군…!
 미라/진지: 오빠, 비켜!
@@ -511,10 +511,10 @@ export default `
 브란/진지: 출발한다.
 @if eda_promise
   에다가 아무 말 없이 이안의 손을 잡는다. 그 눈빛이 약속을 묻고 있다.
-@move mira 820 wait=no
-@move bran 880 wait=no
-@move corwin 900 wait=no
-@move ian 800
+@move mira 790 wait=no
+@move bran 815 wait=no
+@move corwin 840 wait=no
+@move ian 770
 이안은 한 번 뒤를 돌아본다. 호수와 선착장, 팔 년을 산 집이 눈에 들어온다.
 이안/생각: 다시 돌아올 수 있을까. 아니, 돌아와도 될까.
 @party +mira +bran +corwin

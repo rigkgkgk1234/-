@@ -53,14 +53,14 @@ export default `
 == ch4_enter
 @checkpoint
 @scene grey 0
-@actor ian 100 1 light=off
-@actor mira 140 1 lightR=110
+@actor ian 132 1 light=off
+@actor mira 162 1 lightR=110
 @if p_bran
-  @actor bran 70 1
+  @actor bran 106 1
 @if p_serin
-  @actor serin 40 1
+  @actor serin 80 1
 @if p_corwin
-  @actor corwin 20 1
+  @actor corwin 56 1
 @music grey
 회색 속에서는 재가 위에서 내리는 것이 아니라 사방에 떠다닌다. 소리마저 먹혀서 자기 발소리조차 들리지 않는다.
 멀리 사람 모습을 한 것들이 꼼짝 않고 서 있다. 다가가면 흩어지고, 돌아보면 다시 서 있다.
@@ -78,9 +78,9 @@ export default `
 @goto ch4_garret
 
 == ch4_garret
-@actor garret 520 -1 kind=ghost
-@move mira 420 wait=no
-@move ian 390
+@actor garret 420 -1 kind=ghost
+@move mira 370 wait=no
+@move ian 340
 녹슨 갑옷을 입은 그림자가 서 있다. 등불 기사단의 망토 조각이 어깨에 걸려 있다. 손에는 둘둘 만 종이를 쥐고 있다.
 가렛@garret/진지: …보고드립니다. 보고드립니다. 회색의 원인에 대하여.
 미라/진지: 이 사람, 아주 오래전 기사예요.
@@ -128,15 +128,15 @@ export default `
 엘라@ela/웃음: 약속해! 새끼손가락!
 그날 이안은 웃으며 손가락을 걸었다. 그리고 팔 년 동안 단 한 번도 그 이름을 소리 내어 부르지 않았다.
 @fade out 900
-@scene grey 380
-@actor ian 400 1 light=off
-@actor mira 360 1 lightR=110
+@scene grey 300
+@actor ian 462 1 light=off
+@actor mira 434 1 lightR=110
 @if p_bran
-  @actor bran 330 1
+  @actor bran 408 1
 @if p_serin
-  @actor serin 300 1
+  @actor serin 384 1
 @if p_corwin
-  @actor corwin 280 1
+  @actor corwin 360 1
 @actor ela 520 -1 kind=ghost
 @music memory
 @fade in 900
@@ -308,15 +308,15 @@ export default `
 @checkpoint
 @scene grey_heart 0
 @music boss
-@actor ian 120 1 light=off
-@actor mira 90 1
+@actor ian 128 1 light=off
+@actor mira 102 1
 @if p_bran
-  @actor bran 150 1
+  @actor bran 156 1
 @if p_serin
-  @actor serin 60 1
+  @actor serin 78 1
 @if p_corwin
-  @actor corwin 40 1
-@actor colossus 384 -1 kind=mon look=colossus fade=in
+  @actor corwin 56 1
+@actor colossus 376 -1 kind=mon look=colossus fade=in
 @shake 4 0.8
 회색 한가운데에 재가 산처럼 쌓여 있다. 그리고 그 산이 일어선다.
 이름 잃은 자들이 엉겨 붙어, 수백 개의 얼굴과 수천 개의 손을 가진 거인이 되었다.
