@@ -274,6 +274,7 @@ export class UI {
       else need = Math.max(need, 240 - Math.max(0, x0 - 4), Math.min(480, x1 + 4) - 240);
     }
     let z = need > 0 ? clamp(240 / need, 1, PZ) : PZ;
+    if (moving && this.fz != null) z = Math.min(z, this.fz);
     // 구경꾼이 화면 끝에 반쯤 걸리면 그 사람이 다 들어올 때까지 조금 더 덜 확대
     for (let k = 0; k < 60 && z > 1; k++) {
       const e0 = 240 - 240 / z, e1 = 240 + 240 / z;
@@ -281,7 +282,6 @@ export class UI {
       if (!hit) break;
       z = clamp(240 / Math.max(240 - (hit[0] - 2), hit[1] + 2 - 240), 1, z - 0.001);
     }
-    if (moving && this.fz != null) z = Math.min(z, this.fz);
     return z;
   }
 
