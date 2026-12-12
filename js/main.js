@@ -936,9 +936,6 @@ class Game {
         this.toTitle();
       }
     });
-    const R = this.resume;
-    const sv = this.explore.active && !this.scriptRunning ? '지금 이 자리에서 저장됩니다.' : R && R.kind === 'battle' ? '전투가 시작되기 직전이 저장됩니다.' : R && R.kind === 'line' ? '지금 보고 있는 대사부터 다시 시작합니다.' : '마지막 기록 지점이 저장됩니다.';
-    body.append(h('p', { style: { fontSize: '0.75em', color: 'var(--dim)', margin: '0.6em 0 0' }, text: `${CH_TITLES[this.state.chapter]?.join(' — ') || ''} · ${fmtTime(this.state.playtime)} · ${sv}` }));
     this.ui.openModal('메뉴', body);
   }
 

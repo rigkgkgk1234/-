@@ -157,7 +157,8 @@ export class UI {
         const f = fs * scale, rows = Math.ceil(Math.max(1, bv.n || 3) / 2);
         const below = 8 + rows * (f * 3.05 + 4) + 6 + f * 1.7 + 6 + f * 13.6 + 6;
         const room = vh - sat - sab - below - 4;
-        let Z = clamp(480 / Math.max(1, bv.x1 - bv.x0), 1, 2);
+        // 꽉 차게보다 조금 덜 확대해서 싸우는 자리 둘레도 조금 보이게
+        let Z = clamp((480 / Math.max(1, bv.x1 - bv.x0)) * 0.86, 1, 2);
         // 높이가 모자라면 빈 바닥 · 하늘을 잘라 내고, 그래도 모자라면 덜 확대
         const Y1 = 236, Y0 = bv.huge ? 36 : 64;
         const full = (vw * Z * 9) / 16;
@@ -748,7 +749,6 @@ export class UI {
     seg('화면 흔들림', 'shake', [[true, '켬'], [false, '끔']]);
     seg('전투 난이도', 'diff', [['story', '이야기'], ['normal', '보통'], ['hard', '어려움']]);
     seg('빨리 넘기기', 'skipUnread', [[false, '읽은 대사만'], [true, '모든 대사']]);
-    body.append(h('p', { style: { fontSize: '0.8em', color: 'var(--dim)', lineHeight: '1.6' }, text: '이야기 난이도는 적이 약해져 이야기에 집중할 수 있습니다. 언제든 바꿀 수 있어요. 키보드: Space/Enter 진행, Ctrl 누르는 동안 빨리, 1~9 선택, Esc 메뉴.' }));
     this.openModal('설정', body);
   }
 

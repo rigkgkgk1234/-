@@ -1389,6 +1389,10 @@ body.portrait .sk {
 #battle.talk #bcmd {
   visibility: hidden;
 }
+/* 세로 화면에선 빛 · 자동 줄이 대화창 위에 겹치므로 같이 숨김 */
+body.portrait #battle.talk #btop {
+  visibility: hidden;
+}
 #battle.hidden {
   display: none;
 }
