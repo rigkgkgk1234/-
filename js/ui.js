@@ -14,20 +14,7 @@ export function josa(word, a, b) {
 }
 
 const SPEEDS = [28, 50, 90, 9999];
-// 화면 왼쪽 끝 o (무대 좌표, 화면 폭 V)를 lo~hi 에서 p 에 가장 가깝게 고르되, 화면 끝이 사람(opt) 몸을 가르지 않게.
-// 무대 자체의 끝(0 · 480)은 원래 보이는 끝이므로 괜찮음. 그런 자리가 없으면 null
-function fitEdges(p, lo, hi, V, opt) {
-  const bad = (o) => opt.some(([a0, a1]) => (o > 0.5 && o > a0 - 1 && o < a1 + 1) || (o + V < 479.5 && o + V > a0 - 1 && o + V < a1 + 1));
-  const cand = [p, lo, hi];
-  for (const [a0, a1] of opt) cand.push(a0 - 1, a1 + 1, a0 - 1 - V, a1 + 1 - V);
-  let best = null;
-  for (let c of cand) {
-    c = clamp(c, lo, hi);
-    if (!bad(c) && (best == null || Math.abs(c - p) < Math.abs(best - p))) best = c;
-  }
-  return best;
-}
-// 세로 화면 이야기 · 탐색에서 무대를 얼마나 크게 그릴지 (양옆은 사람을 따라 잘라 냄)
+// 세로 화면 이야기 · 탐색에서 무대를 얼마나 크게 그릴지 (양옆을 잘라 냄. 사람이 잘리면 덜 확대)
 const PZ = 1.2;
 
 // 대사 HTML: 문장마다 하나의 덩어리(.sn, inline-block)로 감쌈
@@ -194,7 +181,7 @@ export class UI {
         // 남는 높이는 위아래로 나눔 (빈 곳이 한쪽에 몰리지 않게)
         sy = Math.round(sat + clamp((vh - sat - sab - sh - below) / 2, 4, vh));
       } else {
-        // 이야기 · 탐색: 무대를 20% 크게 그림. 양옆으로 잘리는 자리는 frame() 이 사람을 따라 정함
+        // 이야기 · 탐색: 무대를 20% 크게 그림 (가운데 고정. 사람이 잘리면 frame() 이 덜 확대)
         sh = Math.round((vw * PZ * 9) / 16);
         // 무대를 화면 세로 한가운데에 둠 — 위쪽은 선택지 · 일행 상태, 아래쪽은 대화창 · 명령 자리
         sy = Math.round(sat + (vh - sat - sab - sh) / 2);
@@ -234,80 +221,68 @@ export class UI {
     C.setProperty('--cw', cw + 'px');
     C.setProperty('--ch', ch + 'px');
   }
-  // 세로 화면 이야기 · 탐색: 크게 그린 무대에서 어디를 보여 줄지 매 장면 정함.
-  // 이야기 중에는 보이는 사람이 아무도 잘리지 않게 옆으로 밀고, 그래도 다 안 들어오면 그만큼만 덜 확대.
-  // 혼자 걸어 다닐 때는 이안을 따라감. 화면이 바뀌는 순간(장면 전환 · 카메라가 건너뜀)에는 바로 맞춤
+  // 세로 화면 이야기 · 탐색: 크게 그린 무대는 늘 가운데를 보여 주고 옆으로 움직이지 않음.
+  // 사람이 화면 끝에 잘릴 때만 그만큼 덜 확대함. 화면이 바뀌는 순간(장면 전환 · 카메라가 건너뜀)에는 바로 맞춤
   frame(dt, snap = false) {
     const P = this.pf;
     if (!P) return;
     const st = this.g.stage;
-    if (!st) return this.setCanvas(P.sx, P.sy, Math.round((P.vw - P.vw * PZ) / 2), 0, Math.round(P.vw * PZ), P.sh);
-    if (st.scene !== this._fScene || Math.abs(st.camX - (this._fCam ?? st.camX)) > 30) snap = true;
-    this._fScene = st.scene;
-    this._fCam = st.camX;
-    let [z, o] = this.modalOpen() && this.fz != null ? [this._fz, this._fo] : this.frameTarget();
+    if (st && (st.scene !== this._fScene || Math.abs(st.camX - (this._fCam ?? st.camX)) > 30)) snap = true;
+    if (st) {
+      this._fScene = st.scene;
+      this._fCam = st.camX;
+    }
+    const z = this.modalOpen() && this.fz != null ? this._fz : this.frameTarget();
     this._fz = z;
-    this._fo = o;
-    if (snap || this.fz == null) {
-      this.fz = z;
-      this.fo = o;
-    } else {
-      const k = 1 - Math.exp(-dt * 5);
-      this.fz += (z - this.fz) * k;
-      this.fo += (o - this.fo) * k;
+    if (snap || this.fz == null) this.fz = z;
+    else {
+      this.fz += (z - this.fz) * (1 - Math.exp(-dt * 5));
       if (Math.abs(z - this.fz) < 0.002) this.fz = z;
-      if (Math.abs(o - this.fo) < 0.3) this.fo = o;
     }
     const cw = Math.round(P.vw * this.fz), ch = Math.round((cw * 9) / 16);
-    const cx = clamp(Math.round((-this.fo / 480) * cw), P.vw - cw, 0);
-    this.setCanvas(P.sx, P.sy, cx, Math.round((P.sh - ch) / 2), cw, ch);
+    this.setCanvas(P.sx, P.sy, Math.round((P.vw - cw) / 2), Math.round((P.sh - ch) / 2), cw, ch);
     // 확대가 다 바뀌면 글자 층 해상도도 새 크기에 맞춤
-    if (this.fz === z && this._hiZ !== z) {
+    if (st && this.fz === z && this._hiZ !== z) {
       this._hiZ = z;
       st.hiStale = true;
     }
   }
-  // 보여 줄 범위: [확대 배율, 왼쪽 끝 (무대 좌표)]
-  // 이야기에 나오는 사람(대본이 세운 사람 · 말을 건 사람 · 말하거나 움직인 사람)은 모두 화면 안에.
-  // 탐색 화면에 그냥 서 있는 마을 사람은 화면 끝에 반쯤 걸리지 않게 (아예 들어오거나 아예 빠지거나)
+  // 확대 배율: 가운데를 기준으로, 화면 끝에 걸려 잘리는 사람이 없을 만큼만 (1 ~ PZ)
+  //  - 이야기: 서 있는 사람 모두. 탐색 화면에 그냥 서 있는 마을 사람은 반쯤 걸리지만 않게 (아예 들어오거나 빠지거나)
+  //  - 걸어 들어오거나 나가는 사람은 따라가지 않음 (걷는 동안에는 확대를 되돌리지도 않음)
+  //  - 혼자 걸어 다닐 때: 이안만 (장소 맨 끝에 가면 잘리지 않을 만큼 덜 확대)
   frameTarget() {
-    const G = this.g, st = G.stage, V0 = 480 / PZ;
-    if (!st || !st.scene || !G.explore) return [PZ, (480 - V0) / 2];
-    const camX = st.camX;
-    if (G.explore.active && !G.busy()) {
-      this.cast.clear();
-      // 혼자 걸을 때: 카메라가 이미 이안을 가운데 쪽에 두므로 그대로 두고, 무대 끝으로 가면 그쪽 끝까지 보여 줌
-      const me = st.actors.get('ian');
-      if (me) {
-        const x = me.x - camX;
-        return [PZ, clamp(clamp((480 - V0) / 2, x + 40 - V0, x - 40), 0, 480 - V0)];
-      }
-    }
-    let L = 1e9, R = -1e9;
+    const G = this.g, st = G.stage;
+    if (!st || !st.scene || !G.explore) return PZ;
+    const camX = st.camX, idle = G.explore.active && !G.busy();
+    if (idle) this.cast.clear();
+    let need = 0, moving = false;
     const opt = [];
     for (const a of st.actors.values()) {
-      if (!a.visible || a.alpha <= 0.02) continue;
+      if (!a.visible || a.alpha <= 0.02 || (idle && a.id !== 'ian')) continue;
       // 걷기 · 숨쉬기 그림마다 폭이 한두 칸씩 달라 화면이 떨리지 않게 첫 그림으로 잼
       const s = st.spriteFor(a, true), [l, r] = spriteSpan(s), x = Math.round(a.x - camX);
       const x0 = a.face < 0 ? x + s.ax - r : x - s.ax + l, x1 = a.face < 0 ? x + s.ax - l : x - s.ax + r;
       if (x1 <= 0 || x0 >= 480) continue;
-      if (a.id.startsWith('o:') && !this.cast.has(a.id)) opt.push([x0, x1]);
-      else {
-        L = Math.min(L, x0 - 6);
-        R = Math.max(R, x1 + 6);
+      const by = a.id.startsWith('o:') && !this.cast.has(a.id);
+      if (!idle && a.walking) {
+        if (!by) moving = true;
+        continue;
       }
+      if (by) opt.push([x0, x1]);
+      // 가운데(240)에서 이 사람의 바깥쪽 끝까지 (조금 여유를 두되 무대 끝은 넘지 않게)
+      else need = Math.max(need, 240 - Math.max(0, x0 - 4), Math.min(480, x1 + 4) - 240);
     }
-    // 무대 끝에 붙어 선 사람은 여유 없이 무대 끝까지만
-    L = Math.max(0, L);
-    R = Math.min(480, R);
-    for (let z = PZ; ; z = Math.max(1, z - 0.02)) {
-      const V = 480 / z, lo = Math.max(0, R - V), hi = Math.min(480 - V, L);
-      if (lo <= hi + 0.01) {
-        const o = fitEdges(clamp((480 - V) / 2, lo, Math.max(lo, hi)), lo, Math.max(lo, hi), V, opt);
-        if (o != null) return [z, o];
-      }
-      if (z === 1) return [1, 0];
+    let z = need > 0 ? clamp(240 / need, 1, PZ) : PZ;
+    // 구경꾼이 화면 끝에 반쯤 걸리면 그 사람이 다 들어올 때까지 조금 더 덜 확대
+    for (let k = 0; k < 60 && z > 1; k++) {
+      const e0 = 240 - 240 / z, e1 = 240 + 240 / z;
+      const hit = opt.find(([a0, a1]) => (e0 > a0 - 1 && e0 < a1 + 1) || (e1 > a0 - 1 && e1 < a1 + 1));
+      if (!hit) break;
+      z = clamp(240 / Math.max(240 - (hit[0] - 2), hit[1] + 2 - 240), 1, z - 0.001);
     }
+    if (moving && this.fz != null) z = Math.min(z, this.fz);
+    return z;
   }
 
   // 세로 화면 전투에서 확대해 보여 줄 무대 범위 (무대 좌표 x0~x1, 일행 수 n). null 이면 원래대로
