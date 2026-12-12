@@ -1,6 +1,7 @@
 // 전투 화면: 무대 연출 + 명령 UI. 규칙은 battle_core.js가 맡습니다.
 import { Battle } from './battle_core.js';
-import { ENCOUNTERS, SKILLS, HEROES } from './data/battle.js';
+import { ENCOUNTERS, SKILLS, HEROES, XP_GAIN, MAX_LV } from './data/battle.js';
+import { rewardScreen, pickFlow } from './levelup.js';
 import { GROUND } from './bg.js';
 import { monster, portrait, sprite, spriteTop } from './art.js';
 import { $, h, esc, makeCanvas, sleep, clamp, lerp, onTap } from './util.js';
@@ -142,13 +143,21 @@ export class BattleView {
     const G = this.g, S = G.state, st = G.stage, ui = G.ui;
     const tok = this.token;
     const gone = () => tok !== this.token;
+    // 아직 고르지 않은 갈래가 있으면 싸우기 전에 고름 (예전 저장 · 장이 바뀌며 오른 레벨)
+    if (tries === 0) {
+      const need = S.pendingHeroes((def.party || S.party).filter((p) => S.party.includes(p)));
+      if (need.length) {
+        await pickFlow(G, need);
+        if (gone()) return 'cancelled';
+      }
+    }
     await ui.fade(true, 350);
     if (gone()) return 'cancelled';
     ui.hideDialog();
     ui.hud(false);
     const party = (def.party || S.party).filter((p) => HEROES[p]);
     const B = (this.B = new Battle(def, {
-      party, chapter: S.chapter, diff: G.meta.settings.diff, items: S.items, skills: S.skills,
+      party, chapter: S.chapter, diff: G.meta.settings.diff, items: S.items, skills: S.skills, lv: S.lv, picks: S.picks,
       charm: (S.items.charm || 0) > 0, miraWeak: !!S.get('mira_weak'), names: S.names.length, looks: S.look, assist: tries,
     }));
     this.def = def;
@@ -269,6 +278,14 @@ export class BattleView {
     }
     await sleep(out === 'win' ? 1300 : 1100);
     if (gone()) return 'cancelled';
+    // 경험치 (이기거나, 져도 이야기가 이어지는 전투)
+    const xp = XP_GAIN[id] || 0;
+    if (xp && (out === 'win' || def.losable)) {
+      const r = S.gainXp(xp);
+      // 이미 최고 레벨이면 보여 줄 것이 없음
+      if (r.lv0 < MAX_LV) await rewardScreen(G, { title: out === 'win' ? (def.survive ? '버텨 냈다' : '승리') : '전투 끝', gain: xp, ...r });
+      if (gone()) return 'cancelled';
+    }
     this.cleanup(true);
     return out;
   }
@@ -399,7 +416,8 @@ export class BattleView {
     };
     let list = null;
     if (tgt === 'enemy') list = B.targetable();
-    else if (tgt === 'ally') list = B.party();
+    else if (tgt === 'ally') list = S && S.noSelf ? B.party().filter((p) => p !== u) : B.party();
+    else if (tgt === 'fallen') list = B.fallen();
     if (list) {
       this.targets = new Map();
       for (const t of list) {
@@ -416,7 +434,7 @@ export class BattleView {
       onTap(b, () => go(null));
       box.append(b);
       // 자신 · 모두에게 쓰는 기술도 해당 캐릭터(무대 · 아래 칸)를 눌러 쓸 수 있게
-      const all = tgt === 'allEnemies' ? B.targetable() : tgt === 'allAllies' ? B.party() : [u];
+      const all = tgt === 'allEnemies' || tgt === 'randomEnemies' ? B.targetable() : tgt === 'allAllies' ? B.party() : [u];
       this.targets = new Map(all.map((t) => [t.uid, () => go(null)]));
       this.markTargets(all);
     }
@@ -485,6 +503,7 @@ export class BattleView {
   statusText(u) {
     const s = u.st, out = [];
     if (s.guard) out.push('방어');
+    if (s.bulwark) out.push('모두 지킴');
     if (s.protectedBy) out.push('수호받음');
     if (s.taunt) out.push('도발');
     // 방패벽은 쓴 사람만이 아니라 일행 모두를 지킴
@@ -493,7 +512,15 @@ export class BattleView {
     if (s.evade) out.push('회피');
     if (s.atkUp) out.push('공격↑');
     if (s.vuln) out.push('취약');
+    if (s.defUp) out.push('방어↑');
+    if (s.dr) out.push('피해↓');
+    if (s.ashGuard) out.push('재 막음');
+    if (s.counter) out.push('반격');
+    if (s.endure) out.push('불굴');
+    if (s.hidden) out.push('숨음');
+    if (s.weak) out.push('약화');
     if (s.poison) out.push('독');
+    if (s.burn) out.push('화상');
     if (s.stun) out.push('기절');
     return out.join(' ');
   }
@@ -603,6 +630,7 @@ export class BattleView {
             px += 4;
           };
           if (u.st.poison) dot('#7ad07a');
+          if (u.st.burn) dot('#ff9040');
           if (u.st.stun) dot('#f0e060');
           if (u.st.vuln) dot('#ff7a6a');
           if (u.st.atkUp) dot('#f0a040');
@@ -801,6 +829,8 @@ export class BattleView {
       if (!a || a.kind !== 'char') continue;
       const p = this.restPose(u);
       a.restPose = p;
+      // 숨은 동료는 흐릿하게
+      if (u.side === 'p' && !u.dead) a.alpha = u.st.hidden ? 0.55 : 1;
       if (!(a.hurtT > 0) && !a.busy) a.pose = p;
     }
   }
@@ -934,6 +964,20 @@ export class BattleView {
           }
           break;
         }
+        case 'revive': {
+          const a = this.actorOf(e.u);
+          if (a) {
+            a.alpha = 1;
+            a.restPose = null;
+            a.pose = null;
+            a.hurtT = 0;
+            st.pillar(this.sx(e.u), '#fff6d0', 0.7);
+            sfx('light', 0.8);
+          }
+          st.floatText(this.sx(e.u), this.headY(e.u) - 8, '일어섰다', '#fff6d0');
+          await sleep(320);
+          break;
+        }
         case 'survived':
           break;
         case 'protectFail':
@@ -1030,9 +1074,10 @@ export class BattleView {
       a.pose = 'hurt';
       a.hurtT = 0.3;
     }
-    if (!e.poison && !e.ash) st.slash(x, y + 18, u.side === 'p' ? '#ffb0a0' : '#ffffff', u.side === 'p' ? -1 : 1);
+    if (!e.poison && !e.burn && !e.ash) st.slash(x, y + 18, u.side === 'p' ? '#ffb0a0' : '#ffffff', u.side === 'p' ? -1 : 1);
     if (u.shade && !e.poison) st.burst(x, y + 16, '#5a5660', 8, 40, { up: 10 });
-    const col = e.poison ? '#7ad07a' : e.ash ? '#c8c4d0' : u.side === 'p' ? '#ff8a7a' : e.crit ? '#ffe070' : '#ffffff';
+    if (e.saved) st.floatText(x, y - 12, '마지막 방패!', '#f0b860');
+    const col = e.poison ? '#7ad07a' : e.burn ? '#ff9040' : e.ash ? '#c8c4d0' : u.side === 'p' ? '#ff8a7a' : e.crit ? '#ffe070' : '#ffffff';
     let txt = String(e.dmg);
     if (e.absorbed) txt = e.dmg ? `${e.dmg} (막음 ${e.absorbed})` : `막음 ${e.absorbed}`;
     st.floatText(x + (Math.random() * 8 - 4), y, txt + (e.crit ? '!' : ''), col, e.crit);

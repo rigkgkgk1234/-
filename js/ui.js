@@ -6,6 +6,7 @@ import { LOOKS, SPEAKERS, EXPR } from './data/looks.js';
 import { TRUST, ITEMS, NAMES, PARTY_INFO } from './state.js';
 import { sfx, setVolumes, voiceBlip } from './audio.js';
 import { voiceOf, BY_NAME } from './voice.js';
+import { treeView } from './levelup.js';
 
 export function josa(word, a, b) {
   const c = word.charCodeAt(word.length - 1);
@@ -759,10 +760,12 @@ export class UI {
     const win = h('div', { class: 'win' }, h('h2', {}, h('span', { text: title }), close), opt.tabs || '', h('div', { class: 'body' }, body));
     m.append(win);
     m.classList.remove('hidden');
+    this.modalKey = null;
     const done = () => {
       m.classList.add('hidden');
       m.innerHTML = '';
       this.onModalClose = null;
+      this.modalKey = null;
       opt.onClose && opt.onClose();
     };
     if (!opt.noClose) close.addEventListener('click', () => {
@@ -806,7 +809,7 @@ export class UI {
     const S = this.g.state;
     const tabs = h('div', { class: 'tabs' });
     const body = h('div', {});
-    const TABS = [['rel', '동료'], ['names', '이름의 책'], ['log', '선택의 기록'], ['items', '소지품']];
+    const TABS = [['rel', '동료'], ['tree', '기술'], ['names', '이름의 책'], ['log', '선택의 기록'], ['items', '소지품']];
     const show = (k) => {
       tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.k === k));
       body.innerHTML = '';
@@ -821,6 +824,8 @@ export class UI {
         }
         const extra = this.g.extraStatus();
         for (const e of extra) body.append(h('div', { class: 'logline', html: `<span class="who">${esc(e.name)}</span> ${esc(e.text)}` }));
+      } else if (k === 'tree') {
+        body.append(treeView(this.g));
       } else if (k === 'names') {
         body.append(h('div', { class: 'logline', text: `회색 속에서 부른 이름: ${S.names.length}개 · 잠재운 재그림자: ${S.rested}` }));
         for (const id of S.names) {

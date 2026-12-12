@@ -165,13 +165,16 @@ export class VM {
           if (H.nameGained) await H.nameGained(a[0]);
         }
         break;
-      case 'party':
+      case 'party': {
+        // 새로 들어온 동료는 파티 레벨에 맞춰 자라고, 놓친 갈래를 고름
+        const added = a.filter((p) => p[0] === '+' && !S.party.includes(p.slice(1))).map((p) => p.slice(1));
         for (const p of a) {
           if (p[0] === '+') S.partyAdd(p.slice(1));
           else if (p[0] === '-') S.partyRemove(p.slice(1));
         }
-        H.partyChanged && H.partyChanged();
+        H.partyChanged && (await H.partyChanged(added));
         break;
+      }
       case 'log':
         S.addLog(n.args);
         break;
@@ -206,7 +209,11 @@ export class VM {
         break;
       case 'chapter':
         S.chapter = parseFloat(a[0]);
-        H.chapter && (await H.chapter(S.chapter, this.position()));
+        {
+          const lv0 = S.lv;
+          S.syncFloor();
+          H.chapter && (await H.chapter(S.chapter, this.position(), lv0));
+        }
         break;
       case 'checkpoint':
         H.checkpoint && H.checkpoint(this.position(), this.label);

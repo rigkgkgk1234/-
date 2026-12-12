@@ -7,13 +7,88 @@ export const HEROES = {
   corwin: { name: '코윈', hp: [60, 11], atk: [10, 2.1], def: [4, 1.1], spd: 9, row: 1 },
 };
 
-// 장(chapter)마다 자동으로 열리는 기술
+// 처음부터 가진 기술 ([장, 기술] — 진혼은 이야기에 꼭 필요해서 2장에서 저절로 열림)
+// 나머지는 파티 레벨이 오를 때 갈래(TREE)에서 고름. 결의 · 이름 부르기는 이야기 속에서 열림
 export const BASE_SKILLS = {
-  ian: [[0, 'ian_strike'], [0, 'ian_guard'], [0, 'ian_hook'], [1, 'ian_sweep']], // 결의는 이야기 속에서 열림
-  mira: [[0, 'mira_lamp'], [0, 'mira_heal'], [2, 'mira_requiem'], [2, 'mira_veil'], [3, 'mira_purify']],
-  bran: [[0, 'bran_smash'], [0, 'bran_taunt'], [1, 'bran_wall'], [2, 'bran_judgment']],
-  serin: [[0, 'serin_twin'], [0, 'serin_poison'], [0, 'serin_smoke'], [3, 'serin_execute']],
-  corwin: [[0, 'corwin_slash'], [0, 'corwin_charge'], [0, 'corwin_rally']],
+  ian: [[0, 'ian_strike'], [0, 'ian_guard']],
+  mira: [[0, 'mira_lamp'], [0, 'mira_heal'], [2, 'mira_requiem']],
+  bran: [[0, 'bran_smash'], [0, 'bran_taunt']],
+  serin: [[0, 'serin_twin'], [0, 'serin_poison']],
+  corwin: [[0, 'corwin_slash'], [0, 'corwin_charge']],
+};
+
+// ───── 파티 레벨 ─────
+export const MAX_LV = 9;
+// 레벨 n 이 되는 데 필요한 누적 경험치 (XP_AT[n])
+export const XP_AT = [0, 0, 100, 220, 380, 580, 820, 1100, 1420, 1780];
+// 장마다 보장하는 최소 파티 레벨 (싸움을 건너뛰어도 너무 약해지지 않게)
+export const LV_FLOOR = [1, 2, 4, 6, 7, 8];
+// 파티 레벨 → 능력치 레벨 (한 레벨에 0.625씩)
+export const statLvl = (lv) => (Math.max(1, lv) - 1) * 0.625;
+// 전투마다 얻는 경험치 (없으면 0)
+export const XP_GAIN = {
+  tut1: 40, tut2: 40, duel_bran: 40,
+  wood_hounds: 110, wood_shades: 60, ambush: 100,
+  road_shades: 100, manor_fight: 120, pier_defense: 110, lamp_night: 110, road_night: 110,
+  pass_hounds: 110, ash_revenge: 90, bound: 150, kas_abbey: 140,
+  grey1: 40, grey_rest: 40, colossus: 180,
+  sewer: 100, kas_tower: 160, tower_gate: 120, bran_stairs: 160, serin_final: 180, varek: 200, flood: 120,
+};
+
+// 갈래: [레벨, 공격 쪽, 지원 쪽]. 짝수 레벨은 기술(SKILLS), 홀수 레벨은 특성(TRAITS)
+export const BRANCH = {
+  ian: ['창술', '수호'],
+  mira: ['빛의 공격', '치유 · 보호'],
+  bran: ['검', '방패'],
+  serin: ['암살', '교란'],
+  corwin: ['돌격', '지휘'],
+};
+export const TREE = {
+  ian: [[2, 'ian_sweep', 'ian_hook'], [3, 'tr_ian_edge', 'tr_ian_body'], [4, 'ian_pierce', 'ian_brace'], [5, 'tr_ian_chase', 'tr_ian_keeper'], [6, 'ian_flurry', 'ian_bulwark'], [7, 'tr_ian_last', 'tr_ian_shake'], [8, 'ian_hunt', 'ian_raise'], [9, 'tr_ian_crit', 'tr_ian_shield']],
+  mira: [[2, 'mira_ember', 'mira_veil'], [3, 'tr_mira_flame', 'tr_mira_hands'], [4, 'mira_purify', 'mira_dew'], [5, 'tr_mira_overflow', 'tr_mira_clear'], [6, 'mira_spear', 'mira_bless'], [7, 'tr_mira_focus', 'tr_mira_thick'], [8, 'mira_dawn', 'mira_ward'], [9, 'tr_mira_spread', 'tr_mira_pray']],
+  bran: [[2, 'bran_heavy', 'bran_wall'], [3, 'tr_bran_blade', 'tr_bran_armor'], [4, 'bran_judgment', 'bran_stand'], [5, 'tr_bran_press', 'tr_bran_taunt'], [6, 'bran_spin', 'bran_counter'], [7, 'tr_bran_rage', 'tr_bran_wall'], [8, 'bran_flash', 'bran_endure'], [9, 'tr_bran_exec', 'tr_bran_iron']],
+  serin: [[2, 'serin_execute', 'serin_smoke'], [3, 'tr_serin_quick', 'tr_serin_venom'], [4, 'serin_vital', 'serin_bind'], [5, 'tr_serin_combo', 'tr_serin_nimble'], [6, 'serin_dance', 'serin_fog'], [7, 'tr_serin_hunter', 'tr_serin_chance'], [8, 'serin_shadow', 'serin_disarm'], [9, 'tr_serin_shade', 'tr_serin_confuse']],
+  corwin: [[2, 'corwin_bash', 'corwin_rally'], [3, 'tr_corwin_lead', 'tr_corwin_oath'], [4, 'corwin_strike', 'corwin_form'], [5, 'tr_corwin_van', 'tr_corwin_flag']],
+};
+
+// 특성: 늘 켜져 있는 능력 (battle_core 에서 u.tr 로 합쳐 씀)
+export const TRAITS = {
+  tr_ian_edge: { name: '날 선 창끝', desc: '찌르기 피해 +20%', skillMul: { ian_strike: 0.2 } },
+  tr_ian_body: { name: '단단한 몸', desc: '최대 체력 +12%', hp: 0.12 },
+  tr_ian_chase: { name: '추격', desc: '적을 쓰러뜨리면 빛 +1', killLight: 1 },
+  tr_ian_keeper: { name: '지키는 자', desc: '수호하는 동안 받는 피해 -25%', keeper: 0.25 },
+  tr_ian_last: { name: '결전', desc: '체력이 절반 이하일 때 공격 +20%', lowAtk: 0.2 },
+  tr_ian_shake: { name: '재 털기', desc: '차례마다 50% 확률로 재 1을 털어낸다', shake: 0.5 },
+  tr_ian_crit: { name: '급소', desc: '치명타 확률 +10%', crit: 0.1 },
+  tr_ian_shield: { name: '마지막 방패', desc: '동료가 쓰러질 공격을 전투마다 한 번 대신 받는다', lastShield: 1 },
+  tr_mira_flame: { name: '타오르는 등불', desc: '재그림자에게 주는 피해 +20%', vsShade: 0.2 },
+  tr_mira_hands: { name: '따스한 손', desc: '회복량 +20%', healMul: 0.2 },
+  tr_mira_overflow: { name: '빛 넘침', desc: '기술을 쓰면 25% 확률로 빛 1을 돌려받는다', refund: 0.25 },
+  tr_mira_clear: { name: '맑은 빛', desc: '회복 기술이 재를 1 더 털어낸다', cleansePlus: 1 },
+  tr_mira_focus: { name: '집중', desc: '빛이 4 이상일 때 기술 피해 +20%', focus: 0.2 },
+  tr_mira_thick: { name: '두꺼운 장막', desc: '장막으로 막는 양 +30%', shieldMul: 0.3 },
+  tr_mira_spread: { name: '불꽃 번짐', desc: '적을 쓰러뜨리면 다른 적들에게 작은 피해', splash: 0.3 },
+  tr_mira_pray: { name: '기도', desc: '전투가 시작될 때 동료 모두 작은 장막을 두른다', pray: 0.1 },
+  tr_bran_blade: { name: '무거운 검', desc: '공격 +10%', atk: 0.1 },
+  tr_bran_armor: { name: '두꺼운 갑옷', desc: '방어 +15%', def: 0.15 },
+  tr_bran_press: { name: '압박', desc: '기절한 적에게 피해 +30%', vsStun: 0.3 },
+  tr_bran_taunt: { name: '끈질긴 도발', desc: '도발이 한 차례 더 간다', tauntPlus: 1 },
+  tr_bran_rage: { name: '분노', desc: '맞을 때마다 다음 공격 +10% (최대 3번)', rage: 0.1 },
+  tr_bran_wall: { name: '철벽', desc: '방패벽 피해 감소 40% → 55%', wallPlus: 0.15 },
+  tr_bran_exec: { name: '처형자', desc: '체력 30% 이하인 적에게 피해 +30%', vsLow: 0.3 },
+  tr_bran_iron: { name: '무너지지 않는 벽', desc: '방어 태세 중엔 재가 쌓이지 않는다', guardAsh: 1 },
+  tr_serin_quick: { name: '날렵함', desc: '속도 +10%', spd: 0.1 },
+  tr_serin_venom: { name: '독 장인', desc: '독 피해 +30%', poisonMul: 0.3 },
+  tr_serin_combo: { name: '연격', desc: '쌍격이 25% 확률로 한 번 더 벤다', combo: 0.25 },
+  tr_serin_nimble: { name: '몸놀림', desc: '회피 +10%', evade: 0.1 },
+  tr_serin_hunter: { name: '사냥꾼', desc: '독에 걸린 적에게 피해 +20%', vsPoison: 0.2 },
+  tr_serin_chance: { name: '기회 포착', desc: '적의 차례가 늦춰질 때 빛 +1', delayLight: 1 },
+  tr_serin_shade: { name: '그림자', desc: '치명타 피해 +40%', critDmg: 0.4 },
+  tr_serin_confuse: { name: '교란', desc: '연막이 한 차례 더 가고 회피 +10%', smokePlus: 1 },
+  tr_corwin_lead: { name: '돌격대장', desc: '돌격 피해 +20%', skillMul: { corwin_charge: 0.2 } },
+  tr_corwin_oath: { name: '기사의 맹세', desc: '최대 체력 +15%', hp: 0.15 },
+  tr_corwin_van: { name: '선봉', desc: '전투의 첫 차례가 빨리 온다', van: 1 },
+  tr_corwin_flag: { name: '깃발', desc: '외침이 한 차례 더 간다', rallyPlus: 1 },
 };
 
 export const SKILLS = {
@@ -38,6 +113,34 @@ export const SKILLS = {
   corwin_slash: { name: '베기', tgt: 'enemy', pow: 1.0, gain: 1, anim: 'swing', desc: '검으로 벤다.' },
   corwin_charge: { name: '돌격', tgt: 'enemy', pow: 1.45, cost: 2, anim: 'thrust', desc: '방패를 앞세워 돌진한다.' },
   corwin_rally: { name: '외침', tgt: 'allAllies', buff: 'atk', turns: 2, cost: 2, anim: 'cast', desc: '"등불을 위하여!" 두 차례 동안 동료들의 공격력을 높인다.' },
+  // ── 갈래에서 고르는 새 기술 ──
+  ian_pierce: { name: '꿰뚫기', tgt: 'enemy', pow: 1.25, pierce: true, cost: 2, anim: 'thrust', desc: '방어를 무시하고 깊게 찌른다.' },
+  ian_brace: { name: '버티기', tgt: 'self', guard: true, cleanseSelf: 2, haste: 0.5, cost: 1, anim: 'guard', desc: '방어 태세를 취하고 재 2를 털어낸다. 다음 차례가 빨리 온다.' },
+  ian_flurry: { name: '연속 찌르기', tgt: 'enemy', pow: 0.45, hits: 3, cost: 3, anim: 'thrust', desc: '적 하나를 세 번 찌른다.' },
+  ian_bulwark: { name: '모두 지키기', tgt: 'self', protectAll: true, cost: 3, anim: 'guard', desc: '다음 차례까지 동료 모두에게 오는 공격을 대신 받는다 (받는 피해 -40%).' },
+  ian_hunt: { name: '등불 사냥', tgt: 'enemy', pow: 1.3, vsShade: 2, cost: 3, anim: 'thrust', desc: '재그림자에게 두 배로 아픈 일격.' },
+  ian_raise: { name: '일으켜 세우기', tgt: 'fallen', revive: 0.3, cost: 4, anim: 'cast', desc: '쓰러진 동료를 체력 30%로 일으킨다.' },
+  mira_ember: { name: '불티', tgt: 'enemy', pow: 0.5, burn: [0.35, 3], cost: 1, anim: 'cast', desc: '적 하나에 불을 붙여 세 차례 동안 태운다. 재그림자는 두 배.' },
+  mira_dew: { name: '새벽 이슬', tgt: 'allAllies', heal: 0.13, healAtk: 0.4, cost: 3, anim: 'cast', desc: '동료 모두의 체력을 조금씩 회복한다.' },
+  mira_spear: { name: '빛의 창', tgt: 'enemy', pow: 1.5, vsShade: 2, cost: 3, anim: 'cast', desc: '빛을 모아 적 하나를 꿰뚫는다. 재그림자는 두 배.' },
+  mira_bless: { name: '축복', tgt: 'ally', noSelf: true, haste: 1, buff: 'atk', turns: 2, cost: 2, anim: 'cast', desc: '동료 하나의 차례를 바로 당기고 공격력을 높인다.' },
+  mira_dawn: { name: '동트는 빛', tgt: 'allEnemies', pow: 0.9, vsShade: 1.6, cost: 5, anim: 'cast', desc: '모든 적에게 큰 빛 피해. 재그림자는 1.6배.' },
+  mira_ward: { name: '등불 지키기', tgt: 'allAllies', ashGuard: 2, regen: 0.06, cost: 4, anim: 'cast', desc: '두 차례 동안 동료 모두 재가 쌓이지 않고 조금씩 회복한다.' },
+  bran_heavy: { name: '힘껏 베기', tgt: 'enemy', pow: 1.45, cost: 2, anim: 'swing', desc: '크게 휘둘러 강하게 벤다.' },
+  bran_stand: { name: '굳건히', tgt: 'self', dr: [0.6, 2], taunt: 2, cost: 2, anim: 'guard', desc: '두 차례 동안 받는 피해 -60%, 적의 공격을 끌어온다.' },
+  bran_spin: { name: '회전 베기', tgt: 'allEnemies', pow: 0.7, cost: 3, anim: 'sweep', desc: '모든 적을 벤다.' },
+  bran_counter: { name: '반격 태세', tgt: 'self', counter: 0.8, guard: true, cost: 2, anim: 'guard', desc: '다음 차례까지 맞을 때마다 되받아친다.' },
+  bran_flash: { name: '일섬', tgt: 'enemy', pow: 2.1, hpScale: true, cost: 4, anim: 'swing', desc: '자기 체력이 많을수록 강한 일격.' },
+  bran_endure: { name: '불굴', tgt: 'self', endure: 2, partyDef: 2, cost: 4, anim: 'guard', desc: '두 차례 동안 쓰러지지 않고 (체력 1로 버팀) 동료 모두 방어가 오른다.' },
+  serin_vital: { name: '급소 찌르기', tgt: 'enemy', pow: 1.2, sureCrit: true, cost: 2, anim: 'thrust', desc: '반드시 치명타로 찌른다.' },
+  serin_bind: { name: '발 묶기', tgt: 'enemy', pow: 0.4, delay: 40, vuln: 2, cost: 2, anim: 'thrust', desc: '적의 차례를 늦추고 두 차례 동안 받는 피해를 늘린다.' },
+  serin_dance: { name: '칼날 춤', tgt: 'randomEnemies', pow: 0.5, hits: 3, cost: 3, anim: 'sweep', desc: '적들을 닥치는 대로 세 번 벤다.' },
+  serin_fog: { name: '독안개', tgt: 'allEnemies', pow: 0.2, poison: [0.32, 3], cost: 3, anim: 'cast', desc: '모든 적에게 독을 퍼뜨린다.' },
+  serin_shadow: { name: '그림자 일격', tgt: 'self', hide: true, ambush: 2.4, cost: 4, anim: 'cast', desc: '한 차례 숨어 공격받지 않고, 다음 공격이 2.4배로 들어간다.' },
+  serin_disarm: { name: '무장 해제', tgt: 'enemy', pow: 0.5, dispel: true, stun: 1, cost: 4, anim: 'thrust', desc: '적의 강화를 지우고 다음 행동을 끊는다 (기절).' },
+  corwin_bash: { name: '방패 돌진', tgt: 'enemy', pow: 0.8, delay: 40, cost: 1, anim: 'thrust', desc: '적 하나를 밀쳐 차례를 늦춘다.' },
+  corwin_strike: { name: '기사의 일격', tgt: 'enemy', pow: 1.5, gain: 1, cost: 2, anim: 'swing', desc: '강하게 베고 빛 1을 모은다.' },
+  corwin_form: { name: '진형', tgt: 'allAllies', buff: 'def', turns: 2, cost: 2, anim: 'cast', desc: '두 차례 동안 동료들의 방어를 높인다.' },
   guard: { name: '방어', tgt: 'self', guard: true, gain: 1, anim: 'guard', desc: '다음 차례까지 받는 피해를 절반으로 줄이고 빛을 1 모은다.' },
   // 마지막 전투 전용
   mira_call: { name: '이름 부르기', tgt: 'self', channel: true, anim: 'cast', desc: '회색 속의 이름을 부른다.' },

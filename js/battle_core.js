@@ -1,27 +1,48 @@
 // 전투 규칙 (화면과 분리 — Node에서도 시뮬레이션 가능)
 // 행동 순서는 속도에 따른 타임라인(CTB). 적은 다음 행동을 미리 드러냄(의도).
 // '빛'은 일행이 함께 쓰는 자원, '재'는 재그림자에게 맞으면 쌓이고 가득 차면 잠식된다.
-import { HEROES, BASE_SKILLS, SKILLS, EACTS, ENEMIES } from './data/battle.js';
+import { HEROES, BASE_SKILLS, SKILLS, EACTS, ENEMIES, TREE, TRAITS, LV_FLOOR, statLvl } from './data/battle.js';
 
 export const DIFF = {
   story: { hp: 0.58, atk: 0.6, light: 2, crit: 0.12 },
   normal: { hp: 1, atk: 1, light: 0, crit: 0.08 },
   hard: { hp: 1.28, atk: 1.2, light: -1, crit: 0.06 },
 };
-export const LVL = [0, 2, 4, 6, 8, 10];
 // 장마다 적의 공격력 보정, 일행 수에 따른 적 체력 보정
-const ENEMY_ATK = [1, 1.55, 1.68, 1.72, 1.62, 1.58];
-const ENEMY_HP = [1, 1.5, 1.55, 1.6, 1.55, 1.5];
+const ENEMY_ATK = [1, 1.426, 1.445, 1.376, 1.166, 1.0];
+const ENEMY_HP = [1, 1.38, 1.333, 1.28, 1.116, 0.97];
 const hpByParty = (n) => 0.62 + 0.1 * n;
 const atkByParty = (n) => 0.82 + 0.05 * n;
 const MAX_FIELD = 5;
 const LETTERS = 'ABCDEFG';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
-export function heroSkills(id, chapter, extra = []) {
+// 갈래에서 고를 수 있는 것 (이야기로 얻은 기술 목록에 섞여 있어도 고른 것만 씀 — 예전 저장 호환)
+const TREE_IDS = new Set(Object.values(TREE).flatMap((t) => t.flatMap(([, a, b]) => [a, b])));
+// 고른 갈래 (레벨 lv 까지): picks = { 동료: { 레벨: 고른 id } }
+export function heroPicks(id, picks, lv = 99) {
+  const P = (picks && picks[id]) || {};
+  return (TREE[id] || []).filter(([l, a, b]) => l <= lv && (P[l] === a || P[l] === b)).map(([l]) => P[l]);
+}
+export function heroSkills(id, chapter, extra = [], picks = null, lv = 99) {
   const base = (BASE_SKILLS[id] || []).filter(([c]) => c <= chapter).map(([, s]) => s);
-  for (const s of extra) if (SKILLS[s] && !base.includes(s)) base.push(s);
+  for (const s of heroPicks(id, picks, lv)) if (SKILLS[s] && !base.includes(s)) base.push(s);
+  for (const s of extra) if (SKILLS[s] && !TREE_IDS.has(s) && !base.includes(s)) base.push(s);
   return base;
+}
+// 고른 특성을 하나로 합침 (숫자는 더하고, 기술별 배율은 기술마다 더함)
+export function heroTraits(id, picks, lv = 99) {
+  const out = { skillMul: {} };
+  for (const t of heroPicks(id, picks, lv)) {
+    const T = TRAITS[t];
+    if (!T) continue;
+    for (const [k, v] of Object.entries(T)) {
+      if (k === 'name' || k === 'desc') continue;
+      if (k === 'skillMul') for (const [sk, m] of Object.entries(v)) out.skillMul[sk] = (out.skillMul[sk] || 0) + m;
+      else out[k] = (out[k] || 0) + v;
+    }
+  }
+  return out;
 }
 
 export class Battle {
@@ -45,8 +66,13 @@ export class Battle {
     this.pendingSay = [];
     const ch = Math.min(5, o.chapter | 0);
     this.chapter = ch;
-    const lvl = LVL[ch] + (o.lvlBonus || 0);
+    // 파티 레벨 (없으면 그 장의 최소 레벨)
+    this.lv = o.lv || LV_FLOOR[ch];
+    const lvl = statLvl(this.lv);
     for (const id of o.party) this.addHero(id, lvl);
+    // 기도: 전투가 시작될 때 동료 모두 작은 장막
+    const pray = Math.max(0, ...this.party().map((u) => u.tr.pray || 0));
+    if (pray) for (const p of this.party()) p.st.shield = (p.st.shield || 0) + Math.round(p.maxHp * pray);
     this.eAtk = ENEMY_ATK[ch] * this.D.atk * (def.party ? 1 : atkByParty(this.party().length));
     // 같은 전투에서 질 때마다 적의 공격이 조금씩 약해짐 (막힌 곳에서 끝없이 되풀이하지 않게, 최대 30%)
     if (o.assist) this.eAtk *= Math.max(0.7, 1 - 0.1 * o.assist);
@@ -57,6 +83,8 @@ export class Battle {
     this.maxField = def.channel ? Math.min(MAX_FIELD, this.party().length + 2) : MAX_FIELD;
     for (const e of def.enemies) this.addEnemy(e);
     for (const u of this.units) u.ct = this.period(u) * (u.side === 'p' ? 0.3 + this.R() * 0.25 : 0.4 + this.R() * 0.4);
+    // 선봉: 첫 차례가 빨리 옴
+    for (const u of this.party()) if (u.tr.van) u.ct *= 0.3;
     for (const u of this.enemies()) this.chooseIntent(u);
     this.fireEvents('start');
   }
@@ -65,11 +93,13 @@ export class Battle {
   addHero(id, lvl) {
     const H = HEROES[id];
     if (!H) return;
+    const tr = heroTraits(id, this.o.picks, this.lv);
     const u = {
       uid: 'u' + this.uid++, side: 'p', id, name: H.name, look: (this.o.looks && this.o.looks[id]) || id, row: H.row,
-      maxHp: Math.round(H.hp[0] + H.hp[1] * lvl), atk: H.atk[0] + H.atk[1] * lvl, def: H.def[0] + H.def[1] * lvl, spd: H.spd,
-      ash: 0, ashMax: this.o.charm ? 6 : 5, st: {}, dead: false,
-      skills: heroSkills(id, this.chapter, (this.o.skills || {})[id] || []),
+      maxHp: Math.round((H.hp[0] + H.hp[1] * lvl) * (1 + (tr.hp || 0))), atk: (H.atk[0] + H.atk[1] * lvl) * (1 + (tr.atk || 0)),
+      def: (H.def[0] + H.def[1] * lvl) * (1 + (tr.def || 0)), spd: H.spd * (1 + (tr.spd || 0)),
+      ash: 0, ashMax: this.o.charm ? 6 : 5, st: {}, dead: false, tr,
+      skills: heroSkills(id, this.chapter, (this.o.skills || {})[id] || [], this.o.picks, this.lv),
     };
     if (id === 'mira' && this.o.miraWeak) u.maxHp = Math.round(u.maxHp * 0.7);
     if (this.def.channel === id) u.channel = true;
@@ -83,7 +113,7 @@ export class Battle {
     const same = this.units.filter((u) => u.side === 'e' && u.key === key).length;
     const u = {
       uid: 'u' + this.uid++, side: 'e', key, name: E.name, art: E.art || null, look: E.look || null,
-      maxHp: Math.round(E.hp * (E.untouchable ? 1 : this.eHp)), atk: E.atk * this.eAtk, def: E.def, spd: E.spd,
+      maxHp: Math.round(E.hp * (E.untouchable ? 1 : this.eHp)), atk: E.atk * this.eAtk, def: E.def, spd: E.spd, tr: { skillMul: {} },
       shade: !!E.shade, boss: !!E.boss, big: !!E.big, huge: !!E.huge, untouchable: !!E.untouchable,
       pattern: E.pattern || null, ai: E.ai || null, pi: 0, summon: E.summon, st: {}, dead: false, intent: null, last: null,
     };
@@ -162,16 +192,29 @@ export class Battle {
     if (st.guard) st.guard = false;
     if (st.wall) st.wall = false;
     if (st.protecting) {
-      const t = this.byId(st.protecting);
-      if (t && t.st.protectedBy === u.uid) delete t.st.protectedBy;
+      for (const id of [].concat(st.protecting)) {
+        const t = this.byId(id);
+        if (t && t.st.protectedBy === u.uid) delete t.st.protectedBy;
+      }
       delete st.protecting;
     }
-    for (const k of ['taunt', 'atkUp', 'vuln', 'weak']) if (st[k]) st[k]--;
+    // 다음 차례까지만 가는 것들
+    for (const k of ['bulwark', 'counter', 'hidden']) delete st[k];
+    for (const k of ['taunt', 'atkUp', 'vuln', 'weak', 'endure', 'defUp', 'ashGuard']) if (st[k] && !--st[k]) delete st[k];
     if (st.evade && --st.evade.t <= 0) delete st.evade;
-    if (st.poison) {
-      const dmg = Math.max(1, Math.round(st.poison.dmg));
-      ev.push(this.applyDamage(null, u, dmg, { poison: true }));
-      if (--st.poison.t <= 0) delete st.poison;
+    if (st.dr && --st.dr.t <= 0) delete st.dr;
+    if (st.regen) {
+      const h = this.heal(u, u.maxHp * st.regen.p);
+      if (h && h.n) ev.push(h);
+      if (--st.regen.t <= 0) delete st.regen;
+    }
+    // 재 털기: 차례마다 확률로 재 1
+    if (u.tr.shake && u.ash > 0 && this.R() < u.tr.shake && this.cleanse(u, 1)) ev.push({ t: 'cleanse', u });
+    for (const k of ['poison', 'burn']) {
+      if (!st[k]) continue;
+      const dmg = Math.max(1, Math.round(st[k].dmg));
+      ev.push(this.applyDamage(null, u, dmg, { poison: k === 'poison', burn: k === 'burn' }));
+      if (st[k] && --st[k].t <= 0) delete st[k];
       if (u.dead) {
         this.check(ev);
         return { u: null, ev };
@@ -220,23 +263,49 @@ export class Battle {
   wallOn() {
     return this.party().some((p) => p.st.wall);
   }
+  // 방패벽이 남기는 피해 비율 (철벽이면 더 줄임)
+  wallFactor() {
+    const w = this.party().filter((p) => p.st.wall);
+    return w.length ? 0.6 - Math.max(...w.map((p) => p.tr.wallPlus || 0)) : 1;
+  }
   hit(src, tgt, pow, opt = {}) {
     if (tgt.dead) return { t: 'miss', u: tgt, src };
     if (tgt.untouchable) return { t: 'hit', u: tgt, src, dmg: 0, immune: true };
-    if (tgt.st.evade && this.R() < tgt.st.evade.p && !opt.sure) return { t: 'miss', u: tgt, src };
+    const evd = (tgt.st.evade ? tgt.st.evade.p : 0) + (tgt.tr.evade || 0);
+    if (evd > 0 && this.R() < evd && !opt.sure) return { t: 'miss', u: tgt, src };
+    const tr = src.tr;
     let atk = src.atk * (src.st.atkUp ? 1.3 : 1) * (src.st.weak ? 0.75 : 1);
-    let dmg = atk * pow * (0.92 + this.R() * 0.16) - tgt.def * 0.5;
+    if (tr.lowAtk && src.hp / src.maxHp <= 0.5) atk *= 1 + tr.lowAtk;
+    if (src.st.rage) atk *= 1 + (tr.rage || 0) * src.st.rage;
+    let dmg = atk * pow * (0.92 + this.R() * 0.16) - (opt.pierce ? 0 : tgt.def * 0.5);
     let crit = false;
-    if (src.side === 'p' && this.R() < this.D.crit) {
+    if (src.side === 'p' && (opt.sureCrit || this.R() < this.D.crit + (tr.crit || 0))) {
       crit = true;
-      dmg *= 1.5;
+      dmg *= 1.5 + (tr.critDmg || 0);
     }
     if (tgt.st.guard) dmg *= 0.5;
-    if (tgt.side === 'p' && this.wallOn()) dmg *= 0.6;
+    if (tgt.side === 'p') dmg *= this.wallFactor();
     if (tgt.st.vuln) dmg *= 1.3;
+    if (tgt.st.defUp) dmg *= 0.8;
+    if (tgt.st.bulwark) dmg *= 0.6;
+    if (tgt.st.dr) dmg *= 1 - tgt.st.dr.p;
+    if (tgt.tr.keeper && (tgt.st.protecting || tgt.st.bulwark)) dmg *= 1 - tgt.tr.keeper;
     dmg = Math.max(1, Math.round(dmg));
+    // 마지막 방패: 동료가 쓰러질 공격을 전투마다 한 번 대신 받음
+    let saved = null;
+    if (tgt.side === 'p' && dmg >= tgt.hp + (tgt.st.shield || 0) && !tgt.st.endure) {
+      const g = this.party().find((p) => p !== tgt && p.tr.lastShield && !p.lastShieldUsed);
+      if (g) {
+        g.lastShieldUsed = true;
+        saved = tgt;
+        tgt = g;
+      }
+    }
     const e = this.applyDamage(src, tgt, dmg, {});
     e.crit = crit;
+    if (saved) e.saved = saved;
+    // 분노: 맞을 때마다 다음 공격이 강해짐
+    if (tgt.tr.rage && !tgt.dead && src.side === 'e') tgt.st.rage = Math.min(3, (tgt.st.rage || 0) + 1);
     return e;
   }
   applyDamage(src, tgt, dmg, opt) {
@@ -249,8 +318,10 @@ export class Battle {
     }
     // 일정 체력에서 물러나는 상대(endAt)는 한 번에 큰 피해를 받아도 쓰러지지 않고 무릎을 꿇음
     if (this.def.endAt && tgt.key === this.def.endAt.id && dmg >= tgt.hp) dmg = Math.max(0, tgt.hp - 1);
+    // 불굴: 체력 1로 버팀
+    if (tgt.st.endure && dmg >= tgt.hp) dmg = Math.max(0, tgt.hp - 1);
     tgt.hp = Math.max(0, tgt.hp - dmg);
-    const e = { t: 'hit', u: tgt, src, dmg, absorbed, poison: !!opt.poison, ash: !!opt.ash };
+    const e = { t: 'hit', u: tgt, src, dmg, absorbed, poison: !!opt.poison, burn: !!opt.burn, ash: !!opt.ash };
     if (tgt.hp <= 0) this.kill(tgt);
     e.died = tgt.dead;
     return e;
@@ -264,13 +335,18 @@ export class Battle {
     for (const x of this.units) if (x.st.protectedBy === u.uid) delete x.st.protectedBy;
   }
   heal(u, n) {
-    if (u.dead) return null;
+    if (u.dead || !(n > 0)) return null;
     const before = u.hp;
     u.hp = Math.min(u.maxHp, u.hp + Math.round(n));
     return { t: 'heal', u, n: u.hp - before };
   }
   addAsh(u, n, ev) {
     if (u.dead || u.side !== 'p' || n <= 0) return;
+    // 등불 지키기 · 무너지지 않는 벽(방어 태세 중)
+    if (u.st.ashGuard || (u.tr.guardAsh && u.st.guard)) {
+      ev.push({ t: 'status', u, text: '재 막음' });
+      return;
+    }
     u.ash += n;
     if (u.ash >= u.ashMax) {
       u.ash = 0;
@@ -317,8 +393,10 @@ export class Battle {
 
   // ───── 적 ─────
   pickTarget(e, A) {
-    const P = this.party();
-    if (!P.length) return null;
+    // 숨은 동료는 노리지 않음 (모두 숨었으면 그래도 누군가를)
+    const all = this.party();
+    if (!all.length) return null;
+    const P = all.some((u) => !u.st.hidden) ? all.filter((u) => !u.st.hidden) : all;
     const taunt = P.find((u) => u.st.taunt > 0);
     if (taunt) return taunt;
     const pref = A.prefer;
@@ -366,7 +444,7 @@ export class Battle {
       if (!it || !this.isSingle(it.A)) continue;
       const taunt = this.party().find((u) => u.st.taunt > 0);
       if (taunt) it.target = taunt;
-      else if (!it.target || it.target.dead) it.target = this.pickTarget(e, it.A);
+      else if (!it.target || it.target.dead || it.target.st.hidden) it.target = this.pickTarget(e, it.A);
     }
   }
 
@@ -399,6 +477,11 @@ export class Battle {
           ev.push({ t: 'delay', u: t });
         }
         if (A.vuln) t.st.vuln = A.vuln;
+      }
+      // 반격 태세: 맞으면 되받아침
+      if (r.t === 'hit' && !t.dead && t.st.counter && !e.dead) {
+        ev.push({ t: 'status', u: t, text: '반격' });
+        ev.push(this.hit(t, e, t.st.counter));
       }
       if (r.t === 'hit' && A.drain) {
         const h = this.heal(e, r.dmg * A.drain);
@@ -465,7 +548,13 @@ export class Battle {
   // ───── 일행 ─────
   canUse(u, sk) {
     const S = SKILLS[sk];
-    return !!S && (S.cost || 0) <= this.light;
+    if (!S || (S.cost || 0) > this.light) return false;
+    if (S.tgt === 'fallen') return this.fallen().length > 0;
+    if (S.noSelf) return this.party().some((p) => p !== u);
+    return true;
+  }
+  fallen() {
+    return this.units.filter((x) => x.side === 'p' && x.dead && !x.channel);
   }
   consumables() {
     return Object.keys(this.items).filter((k) => this.items[k] > 0 && ['herb', 'tonic', 'oil', 'water'].includes(k));
@@ -473,35 +562,68 @@ export class Battle {
   heroAct(u, cmd) {
     const ev = [];
     if (cmd.item) return this.useItem(u, cmd, ev);
-    const S = SKILLS[cmd.skill];
+    const S = SKILLS[cmd.skill], sk = cmd.skill, tr = u.tr;
+    const L0 = this.light;
     if (S.cost) {
       this.light -= S.cost;
       ev.push({ t: 'light', n: -S.cost, total: this.light });
     }
-    ev.push({ t: 'act', u, name: S.name, skill: cmd.skill, anim: S.anim, tgt: S.tgt });
+    ev.push({ t: 'act', u, name: S.name, skill: sk, anim: S.anim, tgt: S.tgt });
     let tgt = cmd.target ? this.byId(cmd.target) : null;
     const T = this.targetable();
     if (S.tgt === 'enemy' && (!tgt || tgt.dead || tgt.untouchable)) tgt = T[0];
-    if (S.tgt === 'ally' && (!tgt || tgt.dead)) tgt = u;
-    const strike = (t, pow) => {
-      if (!t || t.dead) return;
+    if (S.tgt === 'ally' && (!tgt || tgt.dead || (S.noSelf && tgt === u))) tgt = S.noSelf ? this.party().find((p) => p !== u) || u : u;
+    if (S.tgt === 'fallen' && (!tgt || !tgt.dead || tgt.side !== 'p')) tgt = this.fallen()[0] || null;
+    let delayed = false, struck = false;
+    const heal = (t, n) => {
+      const h = this.heal(t, n * (1 + (tr.healMul || 0)));
+      if (h) ev.push(h);
+      const c = (S.cleanse || 0) + (tr.cleansePlus || 0);
+      if (c && this.cleanse(t, c)) ev.push({ t: 'cleanse', u: t });
+    };
+    // 한 대 (기술 · 특성 배율을 모두 얹음)
+    const hitOnce = (t, pow, first) => {
       let p = pow;
       if (S.vsShade && t.shade) p *= S.vsShade;
+      if (tr.vsShade && t.shade) p *= 1 + tr.vsShade;
       if (S.missing) p *= 1 + (1 - u.hp / u.maxHp) * S.missing;
       if (S.execute && t.hp / t.maxHp <= S.execute[0]) p *= S.execute[1];
-      for (let i = 0; i < (S.hits || 1); i++) {
-        if (t.dead) break;
-        const r = this.hit(u, t, p);
-        ev.push(r);
-        if (r.t === 'hit' && !t.dead) {
-          if (S.poison && i === 0) t.st.poison = { dmg: u.atk * S.poison[0], t: S.poison[1] };
-          if (S.stun) t.st.stun = Math.max(t.st.stun || 0, S.stun);
-          if (S.delay && i === 0) {
-            t.ct += S.delay;
-            ev.push({ t: 'delay', u: t });
-          }
+      if (S.hpScale) p *= Math.max(0.35, u.hp / u.maxHp);
+      if (tr.skillMul[sk]) p *= 1 + tr.skillMul[sk];
+      if (tr.vsStun && t.st.stun > 0) p *= 1 + tr.vsStun;
+      if (tr.vsLow && t.hp / t.maxHp <= 0.3) p *= 1 + tr.vsLow;
+      if (tr.vsPoison && t.st.poison) p *= 1 + tr.vsPoison;
+      if (tr.focus && S.cost && L0 >= 4) p *= 1 + tr.focus;
+      if (u.st.ambush && sk !== 'serin_shadow') p *= u.st.ambush;
+      const r = this.hit(u, t, p, { pierce: S.pierce, sureCrit: S.sureCrit });
+      ev.push(r);
+      struck = true;
+      if (r.t === 'hit' && !t.dead) {
+        if (S.poison && first) t.st.poison = { dmg: u.atk * S.poison[0] * (1 + (tr.poisonMul || 0)), t: S.poison[1] };
+        if (S.burn && first) t.st.burn = { dmg: u.atk * S.burn[0] * (t.shade ? 2 : 1), t: S.burn[1] };
+        if (S.stun) t.st.stun = Math.max(t.st.stun || 0, S.stun);
+        if (S.vuln && first) t.st.vuln = Math.max(t.st.vuln || 0, S.vuln);
+        if (S.dispel && first) {
+          for (const k of ['atkUp', 'shield', 'evade', 'guard']) delete t.st[k];
+          ev.push({ t: 'status', u: t, text: '강화 해제' });
+        }
+        if (S.delay && first) {
+          t.ct += S.delay;
+          ev.push({ t: 'delay', u: t });
+          delayed = true;
         }
       }
+      if (r.t === 'hit' && r.died && t.side === 'e') {
+        if (tr.killLight) this.gainLight(tr.killLight, ev);
+        // 불꽃 번짐: 다른 적들에게 작은 피해
+        if (tr.splash) for (const o of this.targetable()) if (o !== t) ev.push(this.hit(u, o, tr.splash));
+      }
+    };
+    const strike = (t, pow) => {
+      if (!t || t.dead) return;
+      let n = S.hits || 1;
+      if (sk === 'serin_twin' && tr.combo && this.R() < tr.combo) n++;
+      for (let i = 0; i < n && !t.dead; i++) hitOnce(t, pow, i === 0);
     };
     switch (S.tgt) {
       case 'enemy':
@@ -518,6 +640,14 @@ export class Battle {
           for (const p of this.party()) if (this.cleanse(p, 99)) ev.push({ t: 'cleanse', u: p });
         }
         break;
+      case 'randomEnemies':
+        // 닥치는 대로: 한 대마다 살아 있는 적 가운데 아무나
+        for (let i = 0; i < (S.hits || 1); i++) {
+          const L = this.targetable();
+          if (!L.length) break;
+          hitOnce(L[Math.floor(this.R() * L.length)], S.pow, true);
+        }
+        break;
       case 'ally':
         if (S.protect) {
           if (tgt !== u) {
@@ -528,16 +658,30 @@ export class Battle {
           u.st.guard = true;
           this.retarget();
         }
-        if (S.heal) {
-          const h = this.heal(tgt, tgt.maxHp * S.heal + u.atk * (S.healAtk || 0));
-          if (h) ev.push(h);
+        if (S.heal) heal(tgt, tgt.maxHp * S.heal + u.atk * (S.healAtk || 0));
+        else if (S.cleanse && this.cleanse(tgt, S.cleanse)) ev.push({ t: 'cleanse', u: tgt });
+        if (S.haste && tgt !== u) {
+          // 축복: 바로 다음 차례
+          tgt.ct = Math.min(tgt.ct, 0);
+          ev.push({ t: 'status', u: tgt, text: '축복' });
         }
-        if (S.cleanse && this.cleanse(tgt, S.cleanse)) ev.push({ t: 'cleanse', u: tgt });
+        if (S.buff === 'atk') tgt.st.atkUp = S.turns + 1;
+        break;
+      case 'fallen':
+        if (tgt && tgt.dead) {
+          tgt.dead = false;
+          tgt.hp = Math.max(1, Math.round(tgt.maxHp * S.revive));
+          tgt.st = {};
+          tgt.ct = this.period(tgt);
+          ev.push({ t: 'revive', u: tgt });
+          ev.push({ t: 'heal', u: tgt, n: tgt.hp });
+          this.retarget();
+        }
         break;
       case 'self':
         if (S.guard) u.st.guard = true;
         if (S.taunt) {
-          u.st.taunt = S.taunt + 1;
+          u.st.taunt = S.taunt + 1 + (tr.tauntPlus || 0);
           this.retarget();
           ev.push({ t: 'status', u, text: '도발' });
         }
@@ -545,7 +689,37 @@ export class Battle {
           u.st.wall = true;
           ev.push({ t: 'status', u, text: '방패벽', all: true, party: true });
         }
-        if (S.guard && !S.taunt) ev.push({ t: 'status', u, text: '방어' });
+        if (S.cleanseSelf && this.cleanse(u, S.cleanseSelf)) ev.push({ t: 'cleanse', u });
+        if (S.haste) u.ct *= 1 - S.haste;
+        if (S.protectAll) {
+          const others = this.party().filter((p) => p !== u);
+          for (const p of others) p.st.protectedBy = u.uid;
+          u.st.protecting = others.map((p) => p.uid);
+          u.st.bulwark = true;
+          this.retarget();
+          ev.push({ t: 'status', u, text: '모두 지키기', all: true, party: true });
+        }
+        if (S.dr) {
+          u.st.dr = { p: S.dr[0], t: S.dr[1] };
+          ev.push({ t: 'status', u, text: '굳건히' });
+        }
+        if (S.counter) {
+          u.st.counter = S.counter;
+          ev.push({ t: 'status', u, text: '반격 태세' });
+        }
+        if (S.endure) {
+          u.st.endure = S.endure;
+          for (const p of this.party()) p.st.defUp = S.partyDef;
+          ev.push({ t: 'status', u, text: '불굴', all: true, party: true });
+        }
+        if (S.hide) {
+          u.st.hidden = true;
+          u.st.ambush = S.ambush;
+          this.retarget();
+          ev.push({ t: 'status', u, text: '숨음' });
+        }
+        if (S.guard && !S.taunt && !S.counter && !S.cleanseSelf) ev.push({ t: 'status', u, text: '방어' });
+        else if (S.cleanseSelf) ev.push({ t: 'status', u, text: '버티기' });
         if (S.channel) {
           this.calls++;
           ev.push({ t: 'call', u, n: this.calls });
@@ -558,17 +732,30 @@ export class Battle {
         break;
       case 'allAllies':
         for (const p of this.party()) {
-          if (S.shield) p.st.shield = (p.st.shield || 0) + Math.round(p.maxHp * S.shield + u.atk * (S.shieldAtk || 0));
+          if (S.shield) p.st.shield = (p.st.shield || 0) + Math.round((p.maxHp * S.shield + u.atk * (S.shieldAtk || 0)) * (1 + (tr.shieldMul || 0)));
           // 회피: 각자 차례가 시작될 때 줄어듦 — 쓴 사람도 다른 동료와 같은 횟수만큼
-          if (S.evade) p.st.evade = { p: S.evade[0], t: S.evade[1] };
+          if (S.evade) p.st.evade = { p: S.evade[0] + (tr.smokePlus ? 0.1 : 0), t: S.evade[1] + (tr.smokePlus || 0) };
           // 공격력: 차례가 시작될 때 먼저 줄어드므로 +1 해야 모두가 '두 차례' 강해진 채로 행동함
-          if (S.buff === 'atk') p.st.atkUp = S.turns + 1;
+          if (S.buff === 'atk') p.st.atkUp = S.turns + 1 + (tr.rallyPlus || 0);
+          if (S.buff === 'def') p.st.defUp = S.turns;
+          if (S.ashGuard) p.st.ashGuard = S.ashGuard;
+          if (S.regen) p.st.regen = { p: S.regen, t: 2 };
+          if (S.heal) heal(p, p.maxHp * S.heal + u.atk * (S.healAtk || 0));
         }
-        ev.push({ t: 'status', u, text: S.shield ? '빛의 장막' : S.evade ? '연막' : '공격력 상승', all: true, party: true });
+        ev.push({ t: 'status', u, text: S.shield ? '빛의 장막' : S.evade ? '연막' : S.buff === 'atk' ? '공격력 상승' : S.buff === 'def' ? '방어 상승' : S.name, all: true, party: true });
         break;
     }
+    // 그림자 일격 · 분노는 공격하면 다 씀
+    if (struck) {
+      if (u.st.ambush && sk !== 'serin_shadow') delete u.st.ambush;
+      if (u.st.rage) delete u.st.rage;
+    }
+    // 기회 포착: 적의 차례를 늦추면 빛 +1
+    if (delayed && this.party().some((p) => p.tr.delayLight)) this.gainLight(1, ev);
     // 빛은 행동이 끝난 뒤에 참 (공격이면 맞힌 다음)
     if (S.gain) this.gainLight(S.gain, ev);
+    // 빛 넘침: 기술을 쓰면 확률로 빛 1을 돌려받음
+    if (S.cost && tr.refund && this.R() < tr.refund) this.gainLight(1, ev);
     this.check(ev);
     return ev;
   }
@@ -623,15 +810,30 @@ export class Battle {
     if (ashy && ashy.ash >= ashy.ashMax - 1 && items.includes('water') && !healer) return { item: 'water', target: ashy.uid };
     if (L <= 1 && items.includes('oil') && u.id !== 'mira' && T.length > 1) return { item: 'oil' };
     const pick = (s, t) => ({ skill: s, target: t ? t.uid : null });
+    const fallen = this.fallen();
+    const hurt = P.filter((p) => p.hp / p.maxHp < 0.6).length;
+    const onMe = intents.filter((i) => i.target === u || i.A.kind === 'aoe' || i.A.aoe).length;
+    // 숨었다가 나온 차례: 가장 센 공격으로
+    if (u.st.ambush && boss) {
+      for (const s of ['serin_execute', 'serin_vital', 'serin_twin']) if (has(s)) return pick(s, boss);
+    }
     switch (u.id) {
       case 'ian':
+        if (has('ian_raise') && fallen.length) return pick('ian_raise', fallen[0]);
+        if (has('ian_bulwark') && aoeSoon && P.length >= 3 && u.hp / u.maxHp > 0.6 && L >= 4) return pick('ian_bulwark');
         if (heavyOn && heavyOn.target !== u && heavyOn.target.hp / heavyOn.target.maxHp < 0.75 && u.hp / u.maxHp > 0.4) return pick('ian_guard', heavyOn.target);
         if (has('ian_resolve') && u.hp / u.maxHp < 0.6 && L >= 4) return pick('ian_resolve', boss);
         if (has('ian_sweep') && T.length >= 3 && L >= 3) return pick('ian_sweep');
         if (has('ian_hook') && boss && boss.boss && boss.intent && boss.intent.A.kind === 'heavy' && L >= 2) return pick('ian_hook', boss);
+        if (has('ian_brace') && u.ash >= u.ashMax - 2) return pick('ian_brace');
+        if (has('ian_hunt') && boss && boss.shade && L >= 5) return pick('ian_hunt', boss);
+        if (has('ian_pierce') && boss && boss.def >= 4 && L >= 4) return pick('ian_pierce', boss);
+        if (has('ian_flurry') && L >= 6) return pick('ian_flurry', boss && boss.boss ? boss : weakest);
         return pick('ian_strike', weakest);
       case 'mira':
+        if (has('mira_dew') && hurt >= 2 && L >= 3) return pick('mira_dew');
         if (has('mira_heal') && lowest.hp / lowest.maxHp < 0.45) return pick('mira_heal', lowest);
+        if (has('mira_ward') && P.filter((p) => p.ash >= p.ashMax - 2).length >= 2 && L >= 5) return pick('mira_ward');
         if (has('mira_heal') && ashy && ashy.ash >= ashy.ashMax - 1) return pick('mira_heal', ashy);
         if (has('mira_requiem')) {
           const r = T.find((t) => t.shade && !t.boss && t.hp / t.maxHp <= 0.42);
@@ -639,23 +841,44 @@ export class Battle {
         }
         if (has('mira_veil') && aoeSoon && L >= 5) return pick('mira_veil');
         if (has('mira_purify') && T.length >= 3 && L >= 6) return pick('mira_purify');
+        if (has('mira_dawn') && T.length >= 3 && L >= 6) return pick('mira_dawn');
         if (has('mira_heal') && lowest.hp / lowest.maxHp < 0.65 && L >= 4) return pick('mira_heal', lowest);
+        if (has('mira_bless') && L >= 5 && lowest.hp / lowest.maxHp > 0.7) {
+          const s = P.filter((p) => p !== u && !p.st.atkUp).sort((a, b) => b.atk - a.atk)[0];
+          if (s) return pick('mira_bless', s);
+        }
+        if (has('mira_spear') && L >= 5 && boss) return pick('mira_spear', boss);
+        if (has('mira_ember') && boss && boss.boss && !boss.st.burn && L >= 2) return pick('mira_ember', boss);
         return pick('mira_lamp', T.find((t) => t.shade) && weakest && !weakest.shade ? T.find((t) => t.shade) : weakest);
       case 'bran':
-        if (!u.st.taunt && P.length > 1 && (lowest.hp / lowest.maxHp < 0.5 || heavyOn) && lowest !== u && u.hp / u.maxHp > 0.45) return pick('bran_taunt');
+        if (has('bran_endure') && P.length >= 2 && (aoeSoon || heavyOn) && hurt >= 1 && L >= 6 && !u.st.endure) return pick('bran_endure');
+        if (!u.st.taunt && P.length > 1 && (lowest.hp / lowest.maxHp < 0.5 || heavyOn) && lowest !== u && u.hp / u.maxHp > 0.45) return pick(has('bran_stand') && L >= 3 ? 'bran_stand' : 'bran_taunt');
         if (has('bran_wall') && aoeSoon && L >= 4) return pick('bran_wall');
+        if (has('bran_counter') && onMe >= 2 && L >= 3 && u.hp / u.maxHp > 0.5) return pick('bran_counter');
         if (has('bran_judgment') && boss && L >= 6) return pick('bran_judgment', boss);
+        if (has('bran_flash') && boss && u.hp / u.maxHp > 0.7 && L >= 6) return pick('bran_flash', boss);
+        if (has('bran_spin') && T.length >= 3 && L >= 4) return pick('bran_spin');
+        if (has('bran_heavy') && L >= 4) return pick('bran_heavy', boss && boss.boss ? boss : weakest);
         return pick('bran_smash', weakest);
       case 'serin':
         if (has('serin_execute') && L >= 3) {
           const x = T.find((t) => t.hp / t.maxHp <= 0.35 && t.hp > 12);
           if (x) return pick('serin_execute', x);
         }
+        if (has('serin_disarm') && boss && boss.boss && boss.intent && boss.intent.A.kind === 'heavy' && L >= 5) return pick('serin_disarm', boss);
+        if (has('serin_bind') && boss && boss.boss && boss.intent && boss.intent.A.kind === 'heavy' && L >= 3) return pick('serin_bind', boss);
+        if (has('serin_shadow') && boss && boss.boss && L >= 6) return pick('serin_shadow');
+        if (has('serin_fog') && T.filter((t) => !t.st.poison).length >= 3 && L >= 4) return pick('serin_fog');
         if (has('serin_poison') && boss && boss.boss && !boss.st.poison && L >= 2) return pick('serin_poison', boss);
         if (has('serin_smoke') && L >= 7 && intents.filter((i) => i.A.kind !== 'buff' && i.A.kind !== 'def').length >= 3) return pick('serin_smoke');
+        if (has('serin_dance') && T.length >= 2 && L >= 5) return pick('serin_dance');
+        if (has('serin_vital') && L >= 5) return pick('serin_vital', boss && boss.boss ? boss : weakest);
         return pick('serin_twin', weakest);
       case 'corwin':
+        if (has('corwin_form') && aoeSoon && L >= 4 && !u.st.defUp) return pick('corwin_form');
+        if (has('corwin_bash') && boss && boss.intent && boss.intent.A.kind === 'heavy' && L >= 2) return pick('corwin_bash', boss);
         if (has('corwin_rally') && L >= 5 && !u.st.atkUp) return pick('corwin_rally');
+        if (has('corwin_strike') && L >= 4) return pick('corwin_strike', boss);
         if (has('corwin_charge') && L >= 4) return pick('corwin_charge', boss);
         return pick('corwin_slash', weakest);
     }

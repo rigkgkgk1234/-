@@ -1,4 +1,6 @@
 // 게임 상태 · 저장/불러오기 · 영구 기록(엔딩, 읽은 대사, 설정)
+import { TREE, XP_AT, MAX_LV, LV_FLOOR, HEROES } from './data/battle.js';
+
 export const TRUST = { mira: '미라', bran: '브란', serin: '세린' };
 
 export const ITEMS = {
@@ -56,6 +58,10 @@ export class State {
     this.rested = 0;
     this.diff = diff;
     this.look = { mira: 'mira0' };
+    // 파티 레벨 (일행 모두 같은 레벨) · 경험치 · 갈래마다 고른 것 { 동료: { 레벨: 고른 것 } }
+    this.lv = 1;
+    this.xp = 0;
+    this.picks = {};
   }
   // 조건식에서 쓰는 이름 풀이
   get(id) {
@@ -100,12 +106,41 @@ export class State {
     this.skills[ch] = this.skills[ch] || [];
     if (!this.skills[ch].includes(sk)) this.skills[ch].push(sk);
   }
+  // ───── 파티 레벨 ─────
+  // 경험치를 얻음 → { xp0, lv0 } (오른 레벨은 this.lv와 견주어 봄)
+  gainXp(n) {
+    const r = { xp0: this.xp, lv0: this.lv };
+    this.xp += n;
+    while (this.lv < MAX_LV && this.xp >= XP_AT[this.lv + 1]) this.lv++;
+    if (this.lv >= MAX_LV) this.xp = Math.min(this.xp, XP_AT[MAX_LV]);
+    return r;
+  }
+  // 장마다 정해진 가장 낮은 레벨 (전투를 건너뛰었거나 예전 저장이어도 너무 약하지 않게)
+  syncFloor() {
+    const f = LV_FLOOR[Math.max(0, Math.min(LV_FLOOR.length - 1, Math.floor(this.chapter) || 0))] || 1;
+    if (this.lv < f) this.lv = f;
+    this.xp = Math.max(this.xp, XP_AT[this.lv]);
+  }
+  // 아직 고르지 않은 갈래 ([레벨, 가, 나])
+  pending(id) {
+    const P = this.picks[id] || {};
+    return (TREE[id] || []).filter(([l]) => l <= this.lv && !P[l]);
+  }
+  // 고를 것이 남은 동료 (지금 일행 가운데)
+  pendingHeroes(list = this.party) {
+    return list.filter((id) => HEROES[id] && this.pending(id).length);
+  }
+  pick(id, l, choice) {
+    this.picks[id] = this.picks[id] || {};
+    if (!this.picks[id][l]) this.picks[id][l] = choice;
+  }
   snapshot() {
-    return clone({ v: this.v, items: this.items, party: this.party, names: this.names, log: this.log, skills: this.skills, chapter: this.chapter, scene: this.scene, mode: this.mode, playtime: this.playtime, rested: this.rested, diff: this.diff, look: this.look });
+    return clone({ v: this.v, items: this.items, party: this.party, names: this.names, log: this.log, skills: this.skills, chapter: this.chapter, scene: this.scene, mode: this.mode, playtime: this.playtime, rested: this.rested, diff: this.diff, look: this.look, lv: this.lv, xp: this.xp, picks: this.picks });
   }
   restore(s) {
     this.reset();
     Object.assign(this, clone(s));
+    this.syncFloor();
   }
 }
 

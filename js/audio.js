@@ -541,7 +541,7 @@ export function sfx(name, p = 1) {
   if (!ctx || vol.sfx <= 0) return;
   if (TAPPY.has(name) && performance.now() - lastTouch < 800) return;
   sfxOut = sfxBus;
-  if (p !== 1 && name !== 'blip') {
+  if (p !== 1 && name !== 'blip' && name !== 'xp') {
     sfxOut = ctx.createGain();
     sfxOut.gain.value = p;
     sfxOut.connect(sfxBus);
@@ -561,6 +561,13 @@ function play1(name, p) {
       break;
     case 'tick':
       tone(900, 0.03, 'sine', 0.05);
+      break;
+    case 'xp': // 경험치가 차오름: 작은 똑딱 소리, 찰수록 조금씩 높아짐 (p = 0 → 1)
+      tone(880 * Math.pow(2, p * 0.9), 0.035, 'sine', 0.035);
+      break;
+    case 'levelUp': // 레벨 업: 위로 오르는 짧은 종소리
+      [659, 784, 988, 1319].forEach((f, i) => tone(f, 0.22, 'triangle', 0.075, i * 0.07));
+      shimmer(ctx.currentTime + 0.2, 0.12, 0.3);
       break;
     case 'click':
       tone(700, 0.04, 'square', 0.05);

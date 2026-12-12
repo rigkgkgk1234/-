@@ -9,7 +9,7 @@ import { State, ITEMS, NAMES, TRUST } from '../js/state.js';
 import { STORY_FILES } from '../js/story/index.js';
 import { SCENES } from '../js/data/scenes.js';
 import { LOOKS, SPEAKERS, EXPR } from '../js/data/looks.js';
-import { ENCOUNTERS, HEROES, SKILLS, ENEMIES } from '../js/data/battle.js';
+import { ENCOUNTERS, HEROES, SKILLS, ENEMIES, XP_GAIN, TREE, TRAITS } from '../js/data/battle.js';
 import { ENDINGS } from '../js/data/endings.js';
 
 const RUNS = parseInt(process.argv[2] || '4000', 10);
@@ -25,6 +25,9 @@ const POSES = new Set([...artSrc.slice(artSrc.indexOf('const POSES'), artSrc.ind
 
 const errors = [], warns = [];
 const err = (m) => errors.push(m);
+// 레벨 갈래: 기술 · 특성이 모두 있어야 하고, 경험치가 없는 전투는 일부러 뺀 것만
+for (const [h, tiers] of Object.entries(TREE)) for (const [l, a, b] of tiers) for (const k of [a, b]) if (!SKILLS[k] && !TRAITS[k]) err(`갈래 ${h} Lv${l}: 없는 기술/특성 ${k}`);
+for (const id of Object.keys(ENCOUNTERS)) if (!XP_GAIN[id] && !['sol_destroy', 'calling'].includes(id)) err(`전투 ${id}: 경험치 없음`);
 const warn = (m) => warns.push(m);
 
 const parsed = STORY_FILES.map(([f, src]) => parseScript(src, f));
@@ -289,8 +292,11 @@ class Host {
     if (E && E.protect && !party.includes(E.protect)) this.problems.push(`전투 ${id}: 지켜야 할 ${E.protect} 없음`);
     if (id === 'serin_final' && party.includes('serin')) this.problems.push('serin_final 에 세린이 아군으로 있음');
     if (id === 'bran_stairs' && party.includes('bran')) this.problems.push('bran_stairs 에 브란이 아군으로 있음');
-    if (id === 'duel_bran') return this.rnd() < 0.5 ? 'win' : 'lose';
-    return 'win';
+    // 전투 직전 파티 레벨 기록 → 이기면(져도 이야기가 이어지면) 경험치
+    (lvSeen[id] = lvSeen[id] || new Set()).add(this.S.lv);
+    const res = id === 'duel_bran' ? (this.rnd() < 0.5 ? 'win' : 'lose') : 'win';
+    if (res === 'win' || (E && E.losable)) this.S.gainXp(XP_GAIN[id] || 0);
+    return res;
   }
   async cmd(n) {
     if (n.name === 'explore') this.scene = n.argv[0];
@@ -308,7 +314,7 @@ function mulberry(seed) {
   };
 }
 
-const endCount = {}, stuck = {}, nameHist = {};
+const endCount = {}, stuck = {}, nameHist = {}, lvSeen = {};
 const chosenOpts = new Set();
 let totalProblems = 0;
 const origWarn = console.warn;
@@ -389,6 +395,7 @@ for (const [k, v] of Object.entries(endCount).sort()) console.log(`  ${k.padEnd(
 console.log('  이름 수 분포: ' + Object.entries(nameHist).map(([k, v]) => `${k}:${v}`).join(' '));
 const missing = Object.keys(ENDINGS).filter((k) => !endCount[k]);
 if (missing.length) console.log('  ✗ 한 번도 닿지 않은 엔딩: ' + missing.join(', '));
+console.log('  전투 직전 파티 레벨: ' + Object.entries(lvSeen).map(([k, v]) => `${k} ${[...v].sort().join('/')}`).join(', '));
 console.log(`\n완주 중 문제 ${totalProblems}건`);
 for (const [p, c] of Object.entries(stuck).sort((a, b) => b[1] - a[1]).slice(0, 30)) console.log(`  ✗ ${c}× ${p}`);
 console.log(`\n실행되지 않은 줄 ${never.length}개 / ${allNodes.length}`);

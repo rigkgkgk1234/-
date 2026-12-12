@@ -8,6 +8,7 @@ import { UI, josa } from './ui.js';
 import { Explore } from './explore.js';
 import { Input } from './input.js';
 import { BattleView } from './battle.js';
+import { joinScreen, growScreen } from './levelup.js';
 import { SKILLS } from './data/battle.js';
 import { SCENES } from './data/scenes.js';
 import { SPEAKERS } from './data/looks.js';
@@ -158,6 +159,7 @@ class Game {
   key(e) {
     const k = e.key;
     if (this.ui.modalOpen()) {
+      if (this.ui.modalKey && this.ui.modalKey(e)) return true;
       if (k === 'Escape') {
         if (this.ui.closeNote) this.ui.closeNote();
         else this.ui.closeModal();
@@ -272,8 +274,15 @@ class Game {
   toast(t) {
     this.ui.toast(t);
   }
-  partyChanged() {
+  async partyChanged(added = []) {
     if (this.explore.active) this.explore.placeFollowers(false);
+    // 새로 들어온 동료: 파티 레벨에 맞춰 자라고 놓친 갈래를 고름
+    if (added.length && this.state.pendingHeroes(added).length) {
+      const gen = this.vm.gen;
+      await this.ensureVisible();
+      if (this.stale(gen)) return;
+      await joinScreen(this, added);
+    }
   }
   lookChanged(id) {
     const a = this.stage.actors.get(id);
@@ -308,7 +317,7 @@ class Game {
     this.base = this.resume = { kind: 'cp', state: this.state.snapshot(), pos, label: this.labelOf(pos), place: '' };
     this.autosave();
   }
-  async chapter(n, pos) {
+  async chapter(n, pos, lv0) {
     const gen = this.vm.gen;
     const [a, b] = CH_TITLES[n] || ['', ''];
     this.base = this.resume = { kind: 'cp', state: this.state.snapshot(), pos, label: this.labelOf(pos), place: '' };
@@ -322,6 +331,8 @@ class Game {
     if (this.stale(gen)) return;
     this.black = true;
     await this.ui.card(a, b, 3.4);
+    // 장마다 정해진 가장 낮은 레벨까지 올랐다면 알려 주고 갈래를 고름
+    if (lv0 && this.state.lv > lv0 && !this.stale(gen)) await growScreen(this, lv0);
   }
   // 탐색 중 대화 · 조사를 시작하기 직전의 모습 (대화 중에 저장하면 이 지점으로)
   exploreSnap() {
