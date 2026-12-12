@@ -518,6 +518,6 @@ export default `
 이안은 한 번 뒤를 돌아본다. 호수와 선착장, 팔 년을 산 집이 눈에 들어온다.
 이안/생각: 다시 돌아올 수 있을까. 아니, 돌아와도 될까.
 @party +mira +bran +corwin
-@skill ian ian_sweep
+@skill ian ian_sweep quiet
 @goto ch1_start
 `;

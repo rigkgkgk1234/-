@@ -177,7 +177,8 @@ export class VM {
         break;
       case 'skill':
         S.unlockSkill(a[0], a[1]);
-        H.toast && H.toast({ type: 'skill', id: a[0], skill: a[1] });
+        // quiet: 알림 없이 조용히 익힘
+        if (a[2] !== 'quiet') H.toast && H.toast({ type: 'skill', id: a[0], skill: a[1] });
         break;
       case 'look':
         S.look[a[0]] = a[1];

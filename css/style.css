@@ -200,6 +200,39 @@ button {
   font-size: 1em;
 }
 
+/* 작은 지도: 세로 화면 탐색에서만 (무대 위 왼쪽) */
+#minimap {
+  display: none;
+}
+/* 세로 화면: 무대 바로 위 한 줄 — 왼쪽은 작은 지도(장소 이름 포함), 오른쪽 끝에 메뉴 */
+body.portrait #hud {
+  left: 0;
+  width: 100vw;
+}
+body.portrait #minimap.on {
+  display: block;
+  position: absolute;
+  left: calc(var(--sal) + 8px);
+  bottom: 6px;
+  width: calc(100vw - var(--sal) - var(--sar) - 8px - 2.6em - 8px);
+  max-width: 26em;
+  height: 2.6em;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  image-rendering: pixelated;
+}
+body.portrait #hud.mm #place {
+  display: none;
+}
+body.portrait #btnMenu {
+  top: auto;
+  bottom: 6px;
+  right: var(--sar);
+  width: 2.6em;
+  height: 2.6em;
+  border-right: none;
+}
+
 /* ───── 핫스팟 표시 ───── */
 #hotspots .hs {
   position: fixed;
@@ -1328,7 +1361,7 @@ body.portrait #choices.over {
 /* 세로 화면: 목표 문구는 무대 바로 위 빈 곳에 (좁은 무대에서 장소 이름 · 알림과 겹치지 않게) */
 body.portrait #counter {
   top: auto;
-  bottom: 8px;
+  bottom: calc(6px + 2.6em + 8px);
   width: max-content;
   max-width: calc(100vw - 20px - var(--sal) - var(--sar));
   text-align: center;

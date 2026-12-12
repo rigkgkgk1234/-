@@ -1,6 +1,6 @@
 // 무대: 배경 레이어 · 인물 · 입자 · 조명 · 화면 효과를 그립니다.
 import { W, H, GROUND, buildScene, drawDyn, drawProp } from './bg.js';
-import { sprite, monster, ghostSprite, spriteTop, ashOverlay } from './art.js';
+import { sprite, monster, ghostSprite, spriteTop, spriteSpan, ashOverlay } from './art.js';
 import { makeCanvas, rgba, clamp, lerp, rand } from './util.js';
 import { iconCanvas } from './icons.js';
 
@@ -24,6 +24,8 @@ export class Stage {
     this.scene = null;
     this.built = null;
     this.camX = 0;
+    // 지금 화면에 보이는 무대 가로 범위 (세로 화면에선 양옆이 잘림 — UI 가 알려 줌)
+    this.view = () => [0, W];
     this.camFollow = null;
     this.camTween = null;
     this.actors = new Map();
@@ -79,15 +81,56 @@ export class Stage {
   clearActors(keep = []) {
     for (const id of [...this.actors.keys()]) if (!keep.includes(id)) this.actors.delete(id);
   }
-  walkTo(id, x, speed) {
+  // skipOff: 보이는 화면 밖 구간은 건너뜀 (대본의 걷기). 밖에서 들어오는 사람은 화면 끝 바로 바깥에서 출발하고,
+  //  밖으로 나가는 사람은 화면을 벗어나는 순간 도착한 것으로 침
+  walkTo(id, x, speed, skipOff = false) {
     const a = this.actors.get(id);
     if (!a) return Promise.resolve();
+    a.exitView = false;
+    // 걷는 그림으로 잼
+    a.walking = true;
+    if (skipOff && x !== a.x) {
+      const [v0, v1] = this.view(), dir = x > a.x ? 1 : -1;
+      const [x0, x1] = this.extent(a, a.x, dir), [t0, t1] = this.extent(a, x, dir);
+      const out = (p, q) => q <= v0 || p >= v1;
+      // 끝자리가 무대(0~480) 밖 — 걸어서 사라지는 길
+      const gone = t1 <= 0 || t0 >= W;
+      // 처음부터 끝까지 같은 쪽 화면 밖: 걷는 모습이 안 보이니 바로 그 자리로
+      if (gone && out(x0, x1) && (x1 <= v0) === (t1 <= v0)) {
+        a.x = x;
+        a.face = dir;
+        a.walking = false;
+        a.target = null;
+        return Promise.resolve();
+      }
+      if (out(x0, x1)) {
+        // 들어오는 쪽 화면 끝 바로 바깥으로 (가는 방향으로만 당김)
+        if (dir > 0 && x1 <= v0 && t1 > v0) a.x += v0 - x1;
+        else if (dir < 0 && x0 >= v1 && t0 < v1) a.x -= x0 - v1;
+      }
+      // 무대 밖으로 사라지는 길이면 보이는 칸 끝을 벗어나는 순간 끝
+      if (gone) a.exitView = true;
+    }
     return new Promise((res) => {
       a.target = x;
       a.walking = true;
       if (speed) a.speed = speed;
       a.onArrive = res;
     });
+  }
+  // 사람이 그려지는 가로 범위 [왼쪽, 오른쪽] (화면 기준, 첫 그림으로 잼)
+  extent(a, x = a.x, face = a.face, camX = this.camX) {
+    const s = this.spriteFor(a, true), [l, r] = spriteSpan(s), sx = Math.round(x - camX);
+    return face < 0 ? [sx + s.ax - r, sx + s.ax - l] : [sx - s.ax + l, sx - s.ax + r];
+  }
+  // 카메라가 가는 곳 (움직이는 중이면 도착할 자리)
+  camDest() {
+    const S = this.scene;
+    if (!S) return this.camX;
+    if (this.camTween) return this.camTween.to;
+    const a = this.camFollow && this.actors.get(this.camFollow);
+    if (a) return clamp(a.x - W / 2 + a.face * 30, 0, Math.max(0, S.width - W));
+    return this.camX;
   }
   emote(id, kind, dur = 1.6) {
     const a = this.actors.get(id);
@@ -146,14 +189,24 @@ export class Stage {
         const d = a.target - a.x;
         a.face = d >= 0 ? 1 : -1;
         const step = a.speed * dt;
-        if (Math.abs(d) <= step) {
+        let done = Math.abs(d) <= step;
+        if (!done) {
+          a.x += Math.sign(d) * step;
+          // 화면 밖으로 걸어 나가는 사람: 보이는 화면을 벗어나는 순간 도착한 것으로 (안 보이는 길을 기다리지 않게)
+          if (a.exitView) {
+            const [v0, v1] = this.view(), [x0, x1] = this.extent(a);
+            done = d > 0 ? x0 >= v1 : x1 <= v0;
+          }
+        }
+        if (done) {
           a.x = a.target;
           a.walking = false;
           a.target = null;
+          a.exitView = false;
           const cb = a.onArrive;
           a.onArrive = null;
           cb && cb();
-        } else a.x += Math.sign(d) * step;
+        }
       }
       if (a.bubble) {
         a.bubble.t -= dt;

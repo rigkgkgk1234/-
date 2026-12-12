@@ -205,6 +205,7 @@ export class UI {
     if (this.choice && this.choiceDlg) this.dlg.classList.toggle('hidden', portrait);
     document.body.classList.toggle('bzoom', !!(portrait && this.bview));
     this.pf = pf ? { vw, sx, sy, sh } : null;
+    this.box = { x: sx, w: sw };
     if (pf) this.frame(0, true);
     else this.setCanvas(sx, sy, cx, cy, cw, ch || sh);
   }
@@ -221,66 +222,170 @@ export class UI {
     C.setProperty('--cw', cw + 'px');
     C.setProperty('--ch', ch + 'px');
   }
-  // 세로 화면 이야기 · 탐색: 크게 그린 무대는 늘 가운데를 보여 주고 옆으로 움직이지 않음.
-  // 사람이 화면 끝에 잘릴 때만 그만큼 덜 확대함. 화면이 바뀌는 순간(장면 전환 · 카메라가 건너뜀)에는 바로 맞춤
+  // 세로 화면 탐색: 무대 위 왼쪽 작은 지도 — 장소 이름, 보이는 칸, 출구(초록) · 사람(노랑) · 나(파랑)
+  drawMinimap() {
+    const c = (this._mmEl ||= $('#minimap')), hud = (this._hudEl ||= $('#hud'));
+    const G = this.g, st = G.stage, S = st && st.scene, E = G.explore;
+    const on = !!(this.isPortrait && S && E && E.active && !hud.classList.contains('hidden'));
+    if (c.classList.contains('on') !== on) {
+      c.classList.toggle('on', on);
+      hud.classList.toggle('mm', on);
+    }
+    if (!on) return (this._mmKey = '');
+    const w = c.clientWidth, h = c.clientHeight, dpr = Math.min(3, window.devicePixelRatio || 1);
+    if (!w || !h) return;
+    const P = st.actors.get('ian'), [v0, v1] = this.viewRange(), place = $('#place').textContent;
+    const objs = E.objects().filter((o) => o.kind === 'exit' || o.kind === 'npc' || o.kind === 'ghost');
+    const pts = objs.map((o) => (o.kind === 'exit' ? 'e' : 'p') + Math.round(E.ox(o)));
+    const key = [w, h, dpr, S.id, place, Math.round(st.camX + v0), Math.round(st.camX + v1), P ? Math.round(P.x) : -1, pts.join(',')].join('|');
+    if (key === this._mmKey) return;
+    this._mmKey = key;
+    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
+      c.width = Math.round(w * dpr);
+      c.height = Math.round(h * dpr);
+    }
+    const g = c.getContext('2d'), fs = parseFloat(getComputedStyle(c).fontSize) || 14;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    // 장소 이름 (왼쪽 위)
+    g.font = `${Math.round(fs * 0.68)}px Galmuri11, monospace`;
+    g.textBaseline = 'top';
+    g.fillStyle = '#d8b878';
+    g.fillText(place, 7, 4);
+    // 길: 장소 전체 폭을 지도 폭에 맞춤
+    const pad = 9, ty = Math.round(h - 11), L = pad, R = w - pad, sw = Math.max(1, S.width);
+    const mx = (x) => Math.round(L + (clamp(x, 0, sw) / sw) * (R - L));
+    g.fillStyle = '#3a3448';
+    g.fillRect(L, ty, R - L, 2);
+    // 지금 화면에 보이는 칸
+    const a = mx(st.camX + v0), b = mx(st.camX + v1);
+    g.fillStyle = 'rgba(240, 184, 96, 0.1)';
+    g.fillRect(a, ty - 8, b - a, 18);
+    g.strokeStyle = 'rgba(240, 184, 96, 0.55)';
+    g.lineWidth = 1;
+    g.strokeRect(a + 0.5, ty - 7.5, b - a - 1, 17);
+    const dot = (x, y, s, col) => {
+      g.fillStyle = '#000';
+      g.fillRect(x - s / 2 - 1, y - s / 2 - 1, s + 2, s + 2);
+      g.fillStyle = col;
+      g.fillRect(x - s / 2, y - s / 2, s, s);
+    };
+    // 출구는 세로 막대 (초록), 사람은 점 (노랑), 나는 조금 큰 점 (파랑, 맨 위에)
+    for (const o of objs) {
+      const x = mx(E.ox(o));
+      if (o.kind === 'exit') {
+        g.fillStyle = '#000';
+        g.fillRect(x - 3, ty - 6, 6, 14);
+        g.fillStyle = '#5fd38a';
+        g.fillRect(x - 2, ty - 5, 4, 12);
+      }
+    }
+    for (const o of objs) if (o.kind !== 'exit') dot(mx(E.ox(o)), ty + 1, 4, '#f2cf4a');
+    if (P) dot(mx(P.x), ty + 1, 6, '#4aa8ff');
+  }
+  // 지금 화면에 보이는 무대 가로 범위 (무대 좌표 0~480). 세로 화면에선 크게 그린 무대의 양옆이 잘림
+  viewRange() {
+    const B = this.box, r = this.stageRect;
+    if (!B || !r || !r.w) return [0, 480];
+    return [clamp(((B.x - r.x) / r.w) * 480, 0, 480), clamp(((B.x + B.w - r.x) / r.w) * 480, 0, 480)];
+  }
+  // 세로 화면 이야기 · 탐색: 무대를 PZ 배 크게 그림. 확대가 부드럽게 오가며 떨리지 않게
+  //  - 한 장면(같은 장소 · 카메라, 같은 이야기) 안에서는 덜 확대하기만 하고 되돌리지 않음. 바뀔 때는 한 번에 (끊어 찍기)
+  //  - 혼자 걸어 다닐 때는 늘 PZ 배. 장소 끝에서 이안이 잘리지 않게 보이는 칸만 옆으로 미끄러짐
   frame(dt, snap = false) {
     const P = this.pf;
     if (!P) return;
-    const st = this.g.stage;
-    if (st && (st.scene !== this._fScene || Math.abs(st.camX - (this._fCam ?? st.camX)) > 30)) snap = true;
+    const G = this.g, st = G.stage;
+    const h0 = 240 / PZ;
+    if (this.fc == null) this.fc = 240;
+    let reset = snap || this.fz == null;
     if (st) {
+      if (st.scene !== this._fScene) {
+        reset = true;
+        this.fc = 240;
+      } else if (Math.abs(st.camX - (this._fCam ?? st.camX)) > 30) reset = true;
       this._fScene = st.scene;
       this._fCam = st.camX;
     }
-    const z = this.modalOpen() && this.fz != null ? this._fz : this.frameTarget();
-    this._fz = z;
-    if (snap || this.fz == null) this.fz = z;
-    else {
-      this.fz += (z - this.fz) * (1 - Math.exp(-dt * 5));
-      if (Math.abs(z - this.fz) < 0.002) this.fz = z;
+    if (!this.modalOpen()) {
+      const idle = !!(st && st.scene && G.explore && G.explore.active && !G.busy());
+      // 혼자 걷기 ↔ 이야기: 잠깐 그대로 이어질 때만 바뀐 것으로 (대본이 이어지는 짧은 틈에 흔들리지 않게)
+      if (this._fIdle == null) this._fIdle = idle;
+      if (idle !== this._fIdle) {
+        this._fIdleT = (this._fIdleT || 0) + dt;
+        if (reset || this._fIdleT >= 0.15) {
+          this._fIdle = idle;
+          reset = true;
+        }
+      } else this._fIdleT = 0;
+      if (this._fIdle) {
+        this.cast.clear();
+        this.fz = PZ;
+        const c = this.idleCenter(h0);
+        if (reset || c == null) this.fc = c ?? this.fc;
+        else {
+          this.fc += (c - this.fc) * (1 - Math.exp(-dt * 4));
+          if (Math.abs(c - this.fc) < 0.3) this.fc = c;
+        }
+      } else {
+        // 카메라가 따라가는 사람이 걷는 동안엔 갈 곳을 모르니 그대로 두고, 멈추면 잼 (카메라가 갈 자리 기준)
+        const fa = st && !st.camTween && st.camFollow && st.actors.get(st.camFollow);
+        const moving = !!(fa && fa.walking);
+        if (reset) {
+          this.fz = PZ;
+          this._fNeedT = 0;
+        }
+        // 잠깐 섰다가 바로 걷는 사람, 장면이 바뀌며 잠깐 놓인 자리 때문에 덜 확대하지 않게:
+        // 잘리는 상태가 0.2초 이어질 때만 (장면 첫머리는 보통 어두운 화면이 밝아지는 동안이라 보이지 않음)
+        const z = moving ? this.fz : this.storyZoom();
+        if (z < this.fz - 0.0005) {
+          this._fNeedT = (this._fNeedT || 0) + dt;
+          if (this._fNeedT >= 0.2) this.fz = z;
+        } else this._fNeedT = 0;
+      }
     }
-    const cw = Math.round(P.vw * this.fz), ch = Math.round((cw * 9) / 16);
-    this.setCanvas(P.sx, P.sy, Math.round((P.vw - cw) / 2), Math.round((P.sh - ch) / 2), cw, ch);
-    // 확대가 다 바뀌면 글자 층 해상도도 새 크기에 맞춤
-    if (st && this.fz === z && this._hiZ !== z) {
+    const z = this.fz, h = 240 / z;
+    this.fc = clamp(this.fc, Math.min(h, 240), Math.max(480 - h, 240));
+    const cw = Math.round(P.vw * z), ch = Math.round((cw * 9) / 16);
+    const cx = clamp(Math.round(P.vw / 2 - (this.fc / 480) * cw), P.vw - cw, 0);
+    this.setCanvas(P.sx, P.sy, cx, Math.round((P.sh - ch) / 2), cw, ch);
+    // 확대가 바뀌면 글자 층 해상도도 새 크기에 맞춤
+    if (st && this._hiZ !== z) {
       this._hiZ = z;
       st.hiStale = true;
     }
   }
-  // 확대 배율: 가운데를 기준으로, 화면 끝에 걸려 잘리는 사람이 없을 만큼만 (1 ~ PZ)
-  //  - 이야기: 서 있는 사람 모두. 탐색 화면에 그냥 서 있는 마을 사람은 반쯤 걸리지만 않게 (아예 들어오거나 빠지거나)
-  //  - 걸어 들어오거나 나가는 사람은 따라가지 않음 (걷는 동안에는 확대를 되돌리지도 않음)
-  //  - 혼자 걸어 다닐 때: 이안만 (장소 맨 끝에 가면 잘리지 않을 만큼 덜 확대)
-  frameTarget() {
+  // 혼자 걸을 때 보이는 칸의 가운데: 보통은 무대 가운데, 이안이 끝에 가까우면 이안이 다 보이게
+  idleCenter(h) {
+    const st = this.g.stage, a = st && st.actors.get('ian');
+    if (!a || !a.visible) return null;
+    const [x0, x1] = st.extent(a), m = 30;
+    return clamp(clamp(240, x1 + m - h, x0 - m + h), h, 480 - h);
+  }
+  // 이야기 중 확대 배율: 지금 보이는 칸 가운데(fc)를 기준으로 서 있는 사람이 끝에 잘리지 않을 만큼 (1 ~ PZ)
+  //  - 걸어 들어오거나 나가는 사람은 재지 않음 (멈추면 잼)
+  //  - 탐색 화면에 그냥 서 있는 마을 사람은 반쯤 걸리지만 않게 (아예 들어오거나 빠지거나)
+  //  - 카메라가 옮겨 가는 중이면 도착할 자리 기준
+  storyZoom() {
     const G = this.g, st = G.stage;
-    if (!st || !st.scene || !G.explore) return PZ;
-    const camX = st.camX, idle = G.explore.active && !G.busy();
-    if (idle) this.cast.clear();
-    let need = 0, moving = false;
+    if (!st || !st.scene) return PZ;
+    const camX = st.camDest(), fc = this.fc;
+    let need = 0;
     const opt = [];
     for (const a of st.actors.values()) {
-      if (!a.visible || a.alpha <= 0.02 || (idle && a.id !== 'ian')) continue;
-      // 걷기 · 숨쉬기 그림마다 폭이 한두 칸씩 달라 화면이 떨리지 않게 첫 그림으로 잼
-      const s = st.spriteFor(a, true), [l, r] = spriteSpan(s), x = Math.round(a.x - camX);
-      const x0 = a.face < 0 ? x + s.ax - r : x - s.ax + l, x1 = a.face < 0 ? x + s.ax - l : x - s.ax + r;
+      if (!a.visible || a.alpha <= 0.02 || a.walking) continue;
+      const [x0, x1] = st.extent(a, a.x, a.face, camX);
       if (x1 <= 0 || x0 >= 480) continue;
-      const by = a.id.startsWith('o:') && !this.cast.has(a.id);
-      if (!idle && a.walking) {
-        if (!by) moving = true;
-        continue;
-      }
-      if (by) opt.push([x0, x1]);
-      // 가운데(240)에서 이 사람의 바깥쪽 끝까지 (조금 여유를 두되 무대 끝은 넘지 않게)
-      else need = Math.max(need, 240 - Math.max(0, x0 - 4), Math.min(480, x1 + 4) - 240);
+      if (G.explore && a.id.startsWith('o:') && !this.cast.has(a.id)) opt.push([x0, x1]);
+      else need = Math.max(need, fc - Math.max(0, x0 - 4), Math.min(480, x1 + 4) - fc);
     }
     let z = need > 0 ? clamp(240 / need, 1, PZ) : PZ;
-    if (moving && this.fz != null) z = Math.min(z, this.fz);
     // 구경꾼이 화면 끝에 반쯤 걸리면 그 사람이 다 들어올 때까지 조금 더 덜 확대
     for (let k = 0; k < 60 && z > 1; k++) {
-      const e0 = 240 - 240 / z, e1 = 240 + 240 / z;
+      const h = 240 / z, c = clamp(fc, h, 480 - h), e0 = c - h, e1 = c + h;
       const hit = opt.find(([a0, a1]) => (e0 > a0 - 1 && e0 < a1 + 1) || (e1 > a0 - 1 && e1 < a1 + 1));
       if (!hit) break;
-      z = clamp(240 / Math.max(240 - (hit[0] - 2), hit[1] + 2 - 240), 1, z - 0.001);
+      z = clamp(240 / Math.max(fc - (hit[0] - 2), hit[1] + 2 - fc), 1, z - 0.001);
     }
     return z;
   }
@@ -418,6 +523,7 @@ export class UI {
 
   update(dt) {
     this.frame(dt);
+    this.drawMinimap();
     // 메뉴 · 쪽지가 열려 있는 동안에는 자동 진행과 선택 시간 제한을 멈춤
     const paused = this.modalOpen();
     const T = this.typing;

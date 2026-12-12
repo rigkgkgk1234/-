@@ -33,6 +33,7 @@ class Game {
     this.state = new State();
     this.stage = new Stage($('#cv'), $('#hi'));
     this.ui = new UI(this);
+    this.stage.view = () => this.ui.viewRange();
     this.input = new Input((e) => this.key(e));
     this.explore = new Explore(this);
     this.battleView = new BattleView(this);
@@ -716,7 +717,7 @@ class Game {
         // ~30 / ~-30 은 지금 자리에서 상대 이동
         const x = a[1] && a[1][0] === '~' ? A.x + parseFloat(a[1].slice(1)) : this.num(a[1], A.x);
         A.pose = o.pose || null;
-        const p = st.walkTo(id, x, sp);
+        const p = st.walkTo(id, x, sp, true);
         if (o.wait !== 'no') {
           await this.ensureVisible();
           await p;
