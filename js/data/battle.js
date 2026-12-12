@@ -132,7 +132,6 @@ export const ENCOUNTERS = {
   wood_hounds: { scene: 'wood', cam: 100, enemies: ['hound', 'hound', 'hound'], music: 'battle' },
   wood_shades: {
     scene: 'wood_ruin', cam: 200, enemies: ['shade', 'shade_big', 'shade', 'shade'], music: 'battle',
-    events: [{ at: 'start', say: [['브란/진지', '소리를 듣고 모여들었다. 진형!']] }],
   },
   sol_destroy: { scene: 'wood_ruin', cam: 200, enemies: ['shade_girl'], music: 'sad', noFlee: true },
   ambush: {
@@ -160,7 +159,7 @@ export const ENCOUNTERS = {
   pass_hounds: { scene: 'pass', cam: 200, enemies: ['hound2', 'shade_big', 'hound2'], music: 'battle' },
   ash_revenge: {
     scene: 'pass', cam: 500, enemies: ['rebel2', 'archer2', 'rebel2', 'archer2'], music: 'boss',
-    events: [{ at: 'start', say: [['반란군', '세린의 원수다! 한 놈도 살려 보내지 마라!']] }],
+    events: [{ at: 'start', say: [['반란군', '둘러싸! 한 놈도 살려 보내지 마라!']] }],
   },
   bound: {
     scene: 'crypt', cam: 60, enemies: ['bound'], music: 'boss',
@@ -182,11 +181,11 @@ export const ENCOUNTERS = {
   sewer: { scene: 'lower', cam: 50, enemies: ['hound2', 'shade3', 'hound2'], music: 'battle' },
   tower_gate: {
     scene: 'plaza', cam: 420, enemies: ['tguard', 'knight', 'tguard'], music: 'boss',
-    events: [{ at: 'start', say: [['등불 기사', '시종을 빼돌리려는 자들이다! 막아라!']] }],
+    events: [{ at: 'start', say: [['등불 기사', '호위를 끌어내라! 시종은 다치게 하지 마라!']] }],
   },
   kas_tower: {
     scene: 'plaza', cam: 420, enemies: ['rebel2', 'kas2', 'archer2'], music: 'boss',
-    events: [{ at: 'start', say: [['카스/분노', '그 아이는 내 계획의 불씨다. 내놔!']] }, { at: 'hp', id: 'kas2', below: 0.5, say: [['카스/분노', '너도 결국 기사단과 같아. 누군가를 태워서 이 세상을 굴리지!']] }],
+    events: [{ at: 'hp', id: 'kas2', below: 0.5, say: [['카스/분노', '너도 결국 기사단과 같아. 누군가를 태워서 이 세상을 굴리지!']] }],
   },
   bran_stairs: {
     scene: 'tower', cam: 200, enemies: ['knight', 'bran_b', 'knight'], music: 'boss',

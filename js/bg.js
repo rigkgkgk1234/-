@@ -725,6 +725,99 @@ export function clearSceneCache() {
   cache.clear();
 }
 
+// ───── 안개 ─────
+// 부드러운 안개 조각 텍스처 (색마다 한 번만 만든다)
+const fogTexCache = new Map();
+function fogPuff(g, x, y, rx, ry, rgb, a) {
+  g.save();
+  g.translate(x, y);
+  g.scale(rx / ry, 1);
+  const gr = g.createRadialGradient(0, 0, 0, 0, 0, ry);
+  gr.addColorStop(0, `rgba(${rgb},${a})`);
+  gr.addColorStop(0.45, `rgba(${rgb},${a * 0.6})`);
+  gr.addColorStop(1, `rgba(${rgb},0)`);
+  g.fillStyle = gr;
+  g.fillRect(-ry, -ry, ry * 2, ry * 2);
+  g.restore();
+}
+function fogTextures(col) {
+  let set = fogTexCache.get(col);
+  if (set) return set;
+  set = [];
+  const R = rng('fog' + col);
+  const rgb = hexToRgb(col).join(',');
+  const FW = 220, FH = 96;
+  for (let k = 0; k < 6; k++) {
+    const [c, g] = makeCanvas(FW, FH, false);
+    g.imageSmoothingEnabled = true;
+    // 구불구불한 가닥을 따라 흐릿한 덩어리를 겹친다 (양 끝은 가늘게)
+    const amp = 4 + R() * 8, fr = 0.6 + R() * 1.4, ph = R() * 6;
+    const n = 30;
+    for (let i = 0; i < n; i++) {
+      const u = (i + R()) / n;
+      const taper = Math.pow(Math.sin(Math.PI * u), 0.7);
+      const x = 14 + u * (FW - 28);
+      const y = FH / 2 + Math.sin(u * fr * Math.PI * 2 + ph) * amp * taper + (R() - 0.5) * 12;
+      const rx = (12 + R() * 22) * (0.3 + 0.7 * taper);
+      fogPuff(g, x, y, rx, rx * (0.38 + R() * 0.3), rgb, (0.08 + R() * 0.12) * (0.4 + 0.6 * taper));
+    }
+    // 바람에 결이 진 가늘고 긴 줄기
+    for (let i = 0; i < 8; i++) {
+      const x = 14 + (0.15 + R() * 0.7) * (FW - 28);
+      fogPuff(g, x, FH / 2 + (R() - 0.5) * 18, Math.min(30 + R() * 40, x - 2, FW - 2 - x), 1.5 + R() * 2.5, rgb, 0.06 + R() * 0.08);
+    }
+    // 군데군데 구멍을 내서 성기게
+    g.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < 16; i++) fogPuff(g, 20 + R() * (FW - 40), FH / 2 + (R() - 0.5) * 24, 5 + R() * 12, 2 + R() * 4, '0,0,0', 0.3 + R() * 0.4);
+    g.globalCompositeOperation = 'source-over';
+    set.push(c);
+  }
+  fogTexCache.set(col, set);
+  return set;
+}
+// 안개: 바닥에 깔린 옅은 띠 위로, 조각들이 피어올랐다가 늘어지며 흩어진다
+function drawFog(g, d, camX, t) {
+  const tex = fogTextures(d.col);
+  g.save();
+  g.imageSmoothingEnabled = true;
+  // 옅은 바탕 띠
+  const band = g.createLinearGradient(0, d.y - d.h * 0.4, 0, d.y + d.h * 1.2);
+  const rgb = hexToRgb(d.col).join(',');
+  band.addColorStop(0, `rgba(${rgb},0)`);
+  band.addColorStop(0.45, `rgba(${rgb},${d.a * 0.6})`);
+  band.addColorStop(1, `rgba(${rgb},0)`);
+  g.fillStyle = band;
+  g.fillRect(0, d.y - d.h * 0.4, W, d.h * 1.6);
+  // 떠다니는 조각
+  const big = d.h / 60;
+  const n = Math.round(14 + big * 8);
+  const M = 260, span = W + M * 2;
+  for (let i = 0; i < n; i++) {
+    const P = 11 + ((i * 7) % 9);
+    const life = t / P + i * 0.618;
+    const cyc = Math.floor(life), ph = life - cyc;
+    const R = rng(i * 7919 + cyc * 104729 + 17);
+    const f = 0.45 + R() * 0.35; // 멀수록 느리게 지나간다
+    const sc = (0.7 + R() * 0.7) * (0.8 + big * 0.2) * (0.7 + f * 0.6);
+    const sx = sc * (0.85 + ph * 0.75), sy = sc * (1.1 - ph * 0.45); // 늙을수록 옆으로 퍼지고 얇아진다
+    const img = tex[Math.floor(R() * tex.length)];
+    const w = img.width * sx, h = img.height * sy;
+    const x0 = R() * span, drift = (3 + R() * 6) * P;
+    const x = ((((x0 + ph * drift - camX * f) % span) + span) % span) - M;
+    const y = d.y + R() * d.h - ph * 6;
+    const env = Math.sin(Math.PI * ph);
+    g.globalAlpha = Math.min(1, d.a * 3.4 * env * (0.7 + R() * 0.5));
+    if (R() < 0.5) {
+      g.save();
+      g.translate(x, 0);
+      g.scale(-1, 1);
+      g.drawImage(img, -w / 2, y - h / 2, w, h);
+      g.restore();
+    } else g.drawImage(img, x - w / 2, y - h / 2, w, h);
+  }
+  g.restore();
+}
+
 // ───── 매 프레임 그리는 움직이는 요소 ─────
 export function drawDyn(g, built, camX, t, scene) {
   for (const d of built.dyn) {
@@ -758,17 +851,7 @@ export function drawDyn(g, built, camX, t, scene) {
         g.fillRect(Math.round(fx), Math.round(fy), sz, sz);
       }
     } else if (d.type === 'fog') {
-      g.save();
-      g.globalAlpha = d.a;
-      g.fillStyle = d.col;
-      for (let i = 0; i < 9; i++) {
-        const x = ((i * 120 - camX * 0.6 + t * (4 + i)) % (W + 240)) - 120;
-        const y = d.y + (i % 3) * (d.h / 3) + Math.sin(t * 0.3 + i) * 4;
-        g.beginPath();
-        g.ellipse(x, y, 90, 12 + (i % 2) * 6, 0, 0, Math.PI * 2);
-        g.fill();
-      }
-      g.restore();
+      drawFog(g, d, camX, t);
     } else if (d.type === 'figures') {
       // 회색 속을 떠도는 희미한 사람 형체들
       g.save();
