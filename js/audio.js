@@ -494,10 +494,52 @@ function tone(f, dur, type = 'sine', v = 0.2, when = 0, slide = 0, out) {
   o.start(t);
   o.stop(t + dur + 0.1);
 }
+// 잡음 한 번: 필터(대역 · 훑기) · 크기 · 오르는 시간 · 길이
+function burst(t, o, out) {
+  const s = ctx.createBufferSource();
+  s.buffer = noiseBuf;
+  const f = ctx.createBiquadFilter();
+  f.type = o.type || 'bandpass';
+  f.frequency.setValueAtTime(o.f, t);
+  if (o.f1) f.frequency.exponentialRampToValueAtTime(o.f1, t + (o.a ?? 0.001) + o.d);
+  f.Q.value = o.q ?? 1;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(o.v, t + (o.a ?? 0.001));
+  g.gain.exponentialRampToValueAtTime(0.0005, t + (o.a ?? 0.001) + o.d);
+  s.connect(f).connect(g).connect(out);
+  s.start(t, Math.random() * 1.5);
+  s.stop(t + o.d + 0.05);
+}
+// 화면을 누를 때: 잉걸이 타닥 튀고 치익 식는 소리 (누를 때마다 조금씩 다르게). 타이틀 화면에선 예전 클릭음
+let lastTouch = -1e9;
+export function touchSound(title) {
+  if (!ctx || vol.sfx <= 0 || !gate('touch', 35)) return;
+  lastTouch = performance.now();
+  if (title) return play1('click', 1);
+  const t = ctx.currentTime + 0.002;
+  const out = ctx.createGain();
+  out.gain.value = 0.64;
+  out.connect(sfxBus);
+  const vary = (x, k) => x * (1 + (Math.random() * 2 - 1) * k);
+  burst(t, { type: 'highpass', f: vary(2800, 0.1), d: 0.009, v: 0.28 }, out);
+  burst(t + 0.003, { f: vary(1300, 0.1), q: 1.6, d: 0.045, v: 0.14 }, out);
+  burst(t + 0.002, { type: 'lowpass', f: 700, a: 0.004, d: 0.07, v: 0.08 }, out);
+  burst(t + 0.01, { f: vary(3200, 0.1), f1: 2200, q: 1.2, a: 0.02, d: 0.19, v: 0.045 }, out);
+  const n = Math.random() < 0.5 ? 3 : 2;
+  for (let i = 0; i < n; i++) {
+    const u = t + 0.03 + i * 0.035 + Math.random() * 0.02;
+    burst(u, { type: 'highpass', f: vary(3400, 0.15), d: 0.005, v: 0.1 - i * 0.025 }, out);
+    burst(u + 0.001, { f: vary(1900, 0.15), q: 2, d: 0.012, v: 0.045 }, out);
+  }
+}
+// 누르자마자 난 터치음과 겹치는 단추 소리는 생략 (키보드로 할 때는 그대로)
+const TAPPY = new Set(['click', 'tick', 'move']);
 // p: 크기 배율 ('blip'만 음높이 배율)
 let sfxOut = null;
 export function sfx(name, p = 1) {
   if (!ctx || vol.sfx <= 0) return;
+  if (TAPPY.has(name) && performance.now() - lastTouch < 800) return;
   sfxOut = sfxBus;
   if (p !== 1 && name !== 'blip') {
     sfxOut = ctx.createGain();

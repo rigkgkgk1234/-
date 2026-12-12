@@ -1,5 +1,5 @@
 // 픽셀 아트 생성기 — 인물 스프라이트, 초상화, 괴물을 전부 코드로 그립니다.
-import { rng, dark, light, mix, makeCanvas, hexToRgb } from './util.js';
+import { rng, dark, light, mix, makeCanvas, hexToRgb, clamp } from './util.js';
 import { LOOKS } from './data/looks.js';
 
 const OUT = '#100c16';
@@ -928,6 +928,82 @@ function outfitFront(g, L, o) {
     const [sx, sy] = shF;
     box(g, sx - 1, sy - 1, 3, 2, L.cloth);
   }
+}
+
+// ───── 재가 묻은 얼룩 (전투에서 재 칸이 3칸 넘게 차면) ─────
+// 윤곽 안쪽에만, 위에서 아래까지 고르게 흩어진 작은 덩어리. 밑그림 색에 재 빛깔을 섞어 '묻은' 느낌
+// 얼굴 · 손(피부)과 등불 불빛에는 묻히지 않음. k: 0~1 (얼마나 묻었나)
+const ashCache = new WeakMap();
+const ASH_RGB = [162, 158, 168];
+function ahash(a, b) {
+  let h = Math.imul(a + 0x9e37, 0x85ebca6b) ^ Math.imul(b + 0x7f4a, 0xc2b2ae35);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0x27d4eb2f);
+  h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
+}
+export function ashOverlay(s, k, lookId) {
+  const lv = Math.round(clamp(k, 0, 1) * 10);
+  let m = ashCache.get(s.c);
+  if (!m) ashCache.set(s.c, (m = {}));
+  if (m[lv]) return m[lv];
+  const w = s.c.width, h = s.c.height;
+  const d = s.c.getContext('2d').getImageData(0, 0, w, h).data;
+  const op = (x, y) => x >= 0 && y >= 0 && x < w && y < h && d[(y * w + x) * 4 + 3] > 128;
+  // 윤곽선(바깥과 닿은 칸)은 건드리지 않음 → 모양이 그대로 보임
+  const inner = (x, y) => op(x, y) && op(x - 1, y) && op(x + 1, y) && op(x, y - 1) && op(x, y + 1);
+  const skin = (LOOKS[lookId] || {}).skin;
+  const SK = skin ? [skin, dark(skin, 0.16), dark(skin, 0.3)].map(hexToRgb) : [];
+  const isSkin = (i) => SK.some((c) => Math.abs(d[i] - c[0]) + Math.abs(d[i + 1] - c[1]) + Math.abs(d[i + 2] - c[2]) < 60);
+  const L = s.meta && s.meta.light;
+  const ok = (x, y) => inner(x, y) && !isSkin((y * w + x) * 4) && !(L && Math.abs(x - L[0]) <= 3 && Math.abs(y - L[1]) <= 4);
+  const [c, g] = makeCanvas(w, h);
+  const img = g.createImageData(w, h), o = img.data;
+  const put = (x, y, a) => {
+    const i = (y * w + x) * 4;
+    if (o[i + 3] && a <= 0.4) return;
+    for (let j = 0; j < 3; j++) o[i + j] = d[i + j] + (ASH_RGB[j] - d[i + j]) * a;
+    o[i + 3] = 255;
+  };
+  // 3×3 칸으로 나누고(발 기준 좌표라 숨 쉬는 그림이 바뀌어도 자리가 거의 그대로), 9줄 띠마다 얼룩 자리를 골라 고르게 흩음
+  const kx = (x) => x - s.ax + 60, ky = (y) => y - s.foot + 90;
+  const cells = new Map();
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      if (!ok(x, y)) continue;
+      const cx = Math.floor(kx(x) / 3), cy = Math.floor(ky(y) / 3), key = cx * 1000 + cy;
+      if (!cells.has(key)) cells.set(key, { cx, cy, px: [] });
+      cells.get(key).px.push([x, y]);
+    }
+  const bands = new Map();
+  for (const cl of cells.values()) {
+    if (cl.px.length < 4) continue;
+    const b = Math.floor(cl.cy / 3);
+    if (!bands.has(b)) bands.set(b, []);
+    bands.get(b).push(cl);
+  }
+  const q = lv / 10, per = q <= 0.5 ? 1 : 2;
+  for (const [b, list] of bands) {
+    list.sort((p, r) => ahash(p.cx, p.cy) - ahash(r.cx, r.cy));
+    const n = Math.min(list.length, per - (ahash(b, 7) < 0.3 ? 1 : 0)); // 어떤 띠는 덜 묻음
+    for (let i = 0; i < n; i++) {
+      const cl = list[i];
+      for (const [x, y] of cl.px) {
+        const r = ahash(kx(x), ky(y));
+        if (r < 0.62) put(x, y, r < 0.28 ? 0.7 : 0.45);
+      }
+      // 많이 묻으면 옆으로 조금 번짐
+      if (q > 0.5) {
+        const dx = ahash(cl.cx, cl.cy + 3) < 0.5 ? 3 : -3;
+        for (const [x, y] of cl.px) if (ok(x + dx, y) && ahash(kx(x + dx), ky(y)) < 0.3) put(x + dx, y, 0.32);
+      }
+    }
+  }
+  // 작은 재 티
+  for (const cl of cells.values()) for (const [x, y] of cl.px) if (ahash(kx(x) + 100, ky(y) + 100) < 0.008 + q * 0.01) put(x, y, 0.45);
+  g.putImageData(img, 0, 0);
+  m[lv] = c;
+  return c;
 }
 
 const sprCache = new Map();

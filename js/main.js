@@ -13,7 +13,7 @@ import { SCENES } from './data/scenes.js';
 import { SPEAKERS } from './data/looks.js';
 import { STORY_FILES } from './story/index.js';
 import { ENDINGS } from './data/endings.js';
-import { initAudio, suspendAudio, setVolumes, playMusic, playAmb, sfx, currentMusic, currentAmb } from './audio.js';
+import { initAudio, suspendAudio, setVolumes, playMusic, playAmb, sfx, touchSound, currentMusic, currentAmb } from './audio.js';
 import { GROUND, W } from './bg.js';
 import { warm } from './art.js';
 
@@ -91,6 +91,11 @@ class Game {
       if (e.type !== 'pointerdown') this.wantFullscreen(); // 전체화면도 손을 뗄 때만 허락됨
     };
     for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(ev, unlock, { capture: true });
+    // 화면을 누를 때마다 터치음 (타이틀 화면에선 예전 클릭음)
+    window.addEventListener('pointerdown', (e) => {
+      if (e.button > 0) return;
+      touchSound(this.onTitle);
+    }, { capture: true });
     // 길게 눌러도 메뉴 · 진동이 나오지 않게 (글 입력칸은 그대로)
     window.addEventListener('contextmenu', (e) => {
       if (!e.target.closest || !e.target.closest('input, textarea')) e.preventDefault();

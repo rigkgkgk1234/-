@@ -172,7 +172,7 @@ export class BattleView {
     P.forEach((u, i) => {
       const [x, dy] = PSLOTS[i] || PSLOTS[4];
       u.home = this.cam + x;
-      st.actor('b:' + u.uid, { look: u.look, kind: 'char', x: u.home, y: GROUND + dy, face: 1, z: 10, pose: null, alpha: 1, light: u.id === 'mira' ? undefined : false });
+      st.actor('b:' + u.uid, { look: u.look, kind: 'char', x: u.home, y: GROUND + dy, face: 1, z: 10, pose: null, alpha: 1, light: u.id === 'mira' ? undefined : false, ash: 0, ashWait: 0 });
     });
     this.slots = [];
     const foes = B.units.filter((x) => x.side === 'e');
@@ -289,6 +289,7 @@ export class BattleView {
     if (!keepView) this.g.ui.setBattleView(null);
     this.active = false;
     this.cmd = null;
+    for (const a of st.actors.values()) if (a.ash) a.ash = a.ashWait = 0;
     this.el.classList.add('hidden');
     $('#ui').classList.remove('inbattle');
     st.uiMarks = st.uiMarks.filter((o) => o !== this.overlay);
@@ -712,6 +713,32 @@ export class BattleView {
   actorOf(u) {
     return this.g.stage.actors.get('b:' + u.uid);
   }
+  // 재 칸 수 → 얼룩 정도 (1~2칸은 그대로, 3칸부터 묻기 시작해 다 차기 직전에 가장 많이)
+  ashK(u, n = u.ash) {
+    return n <= 2 ? 0 : clamp((n - 2) / Math.max(1, u.ashMax - 3), 0, 1);
+  }
+  applyAsh(a, k) {
+    a.ashWait = 0;
+    if (k > (a.ash || 0)) a.ashFade = 0;
+    a.ash = k;
+  }
+  // 재가 묻음: 머리 위에서 재 부스러기가 내려앉은 뒤 얼룩이 늘어남 (줄 때는 바로)
+  setAsh(u, n, fall) {
+    const a = this.actorOf(u);
+    if (!a) return;
+    const k = this.ashK(u, n);
+    if (fall) {
+      const st = this.g.stage, x = this.sx(u), hy = this.headY(u);
+      for (let i = 0; i < 12; i++) {
+        const y0 = hy - 18 - Math.random() * 26, land = hy + 4 + Math.random() * 30, vy = 34 + Math.random() * 16;
+        st.parts.push({ x: x - 6 + Math.random() * 12, y: y0, vx: 0, vy, g: 0, life: (land - y0) / vy, max: 1, col: Math.random() < 0.5 ? '#c2bec6' : '#a4a0aa', sz: 1, screen: true });
+      }
+    }
+    if (fall && k > (a.ash || 0)) {
+      a.ashWait = 0.75;
+      a.ashNext = k;
+    } else this.applyAsh(a, k);
+  }
   sx(u) {
     const a = this.actorOf(u);
     return a ? a.x - this.g.stage.camX : 240;
@@ -738,6 +765,9 @@ export class BattleView {
     if (this.active)
       for (const a of this.g.stage.actors.values()) {
         if (a.flashT > 0) a.flashT -= dt;
+        // 재: 떨어진 재가 내려앉은 뒤에 묻고, 서서히 나타남
+        if (a.ashWait > 0 && (a.ashWait -= dt) <= 0) this.applyAsh(a, a.ashNext);
+        if (a.ashFade < 1) a.ashFade = Math.min(1, a.ashFade + dt / 0.35);
         if (a.hurtT > 0) {
           a.hurtT -= dt;
           if (a.hurtT <= 0 && a.pose === 'hurt') a.pose = a.restPose || null;
@@ -814,10 +844,14 @@ export class BattleView {
           break;
         case 'ash':
           st.floatText(this.sx(e.u) + 10, this.headY(e.u) + 10, '재 ' + e.n, '#b8b4c0');
+          this.setAsh(e.u, e.n, true);
           break;
         case 'consume':
           st.floatText(this.sx(e.u), this.headY(e.u) - 8, '잠식!', '#e8e4f0', true);
           st.burst(this.sx(e.u), this.headY(e.u) + 20, '#6a6670', 24, 50, { up: 30 });
+          // 묻어 있던 재가 확 털려 나감
+          if (this.actorOf(e.u)?.ash) st.burst(this.sx(e.u), this.headY(e.u) + 24, '#a4a0aa', 16, 45, { up: 20 });
+          this.setAsh(e.u, 0);
           st.flash('#2a2830', 0.5);
           st.shake(4, 0.3);
           sfx('ash');
@@ -825,6 +859,7 @@ export class BattleView {
           break;
         case 'cleanse':
           st.burst(this.sx(e.u), this.headY(e.u) + 18, '#ffffff', 10, 30, { up: 25, g: -20 });
+          this.setAsh(e.u, e.u.ash);
           break;
         case 'light':
           // 모인 빛: 새로 찬 칸이 잠깐 반짝이고 작은 소리 (많이 차면 조금 더 크게)
@@ -1009,6 +1044,7 @@ export class BattleView {
     if (!a) return;
     sfx('death');
     if (u.side === 'p') {
+      this.setAsh(u, 0);
       a.pose = 'kneel';
       a.restPose = 'kneel';
       a.alpha = 0.6;

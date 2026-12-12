@@ -1,6 +1,6 @@
 // 무대: 배경 레이어 · 인물 · 입자 · 조명 · 화면 효과를 그립니다.
 import { W, H, GROUND, buildScene, drawDyn, drawProp } from './bg.js';
-import { sprite, monster, ghostSprite, spriteTop } from './art.js';
+import { sprite, monster, ghostSprite, spriteTop, ashOverlay } from './art.js';
 import { makeCanvas, rgba, clamp, lerp, rand } from './util.js';
 import { iconCanvas } from './icons.js';
 
@@ -252,11 +252,19 @@ export class Stage {
       g.fillRect(x - 5, y, 10, 1);
     }
     if (a.flashT > 0) g.filter = 'brightness(3)';
+    const sy = y - s.foot - (a.kind === 'ghost' ? Math.round(Math.sin(this.t * 2 + a.bob) * 2) : 0);
+    let sx = x - s.ax;
     if (a.face < 0) {
       g.translate(x, 0);
       g.scale(-1, 1);
-      g.drawImage(s.c, -s.ax, y - s.foot - (a.kind === 'ghost' ? Math.round(Math.sin(this.t * 2 + a.bob) * 2) : 0));
-    } else g.drawImage(s.c, x - s.ax, y - s.foot - (a.kind === 'ghost' ? Math.round(Math.sin(this.t * 2 + a.bob) * 2) : 0));
+      sx = -s.ax;
+    }
+    g.drawImage(s.c, sx, sy);
+    // 전투에서 재가 묻은 얼룩 (막 묻을 때는 서서히)
+    if (a.ash > 0 && a.kind === 'char') {
+      g.globalAlpha *= a.ashFade ?? 1;
+      g.drawImage(ashOverlay(s, a.ash, a.look), sx, sy);
+    }
     g.restore();
     // 말풍선은 그림의 실제 머리 위에 (아이 · 무릎 꿇은 사람도 허공에 뜨지 않게)
     if (a.bubble) this.drawBubble(g, x, y - spriteTop(s) - 2, a.bubble.kind);
