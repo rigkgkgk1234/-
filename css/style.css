@@ -2021,6 +2021,45 @@ body.portrait.bzoom #timeline {
   color: var(--dim);
   margin-top: 0.15em;
 }
+/* 배우지 않은 기술의 강화: 고를 수 없음 */
+.lvup .lvopt.locked {
+  cursor: not-allowed;
+  border-style: dashed;
+  background: rgba(20, 16, 28, 0.8);
+}
+.lvup .lvopt.locked .n,
+.lvup .lvopt.locked .d,
+.lvup .lvopt.locked .c,
+.lvup .lvopt.locked .tag {
+  opacity: 0.45;
+}
+.lvup .lvopt .why,
+.lvup .tree .dsc .why {
+  font-size: 0.78em;
+  color: #e08a7a;
+  margin-top: 0.3em;
+}
+.lvup .lvopt.nope {
+  animation: nope 0.3s;
+}
+@keyframes nope {
+  25% {
+    transform: translateX(-5px);
+  }
+  50% {
+    transform: translateX(4px);
+  }
+  75% {
+    transform: translateX(-2px);
+  }
+}
+.lvup .tree .o.no {
+  text-decoration: line-through;
+}
+.lvup .tree .o.cond {
+  color: var(--dim);
+  border-style: dotted;
+}
 /* 단추는 창 아래에 늘 보이게 (내용이 길어 스크롤되어도) */
 .lvup .lvbtns {
   position: sticky;

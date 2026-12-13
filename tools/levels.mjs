@@ -1,7 +1,8 @@
 // 레벨 · 특성 · 기술 수치 검사: 실제 전투 규칙(battle_core)에 넣어 보고 설명대로 숫자가 나오는지 확인
 // node tools/levels.mjs [-v]
 import { Battle, heroSkills } from '../js/battle_core.js';
-import { HEROES, SKILLS, TRAITS, TREE, ENEMIES, EACTS as ACTIONS, statLvl, MAX_LV } from '../js/data/battle.js';
+import { HEROES, SKILLS, TRAITS, TREE, ENEMIES, EACTS as ACTIONS, statLvl, MAX_LV, BASE_SKILLS, canPick } from '../js/data/battle.js';
+import { State } from '../js/state.js';
 import { heroStats } from '../js/levelup.js';
 
 const VERBOSE = process.argv.includes('-v');
@@ -48,7 +49,8 @@ function act(b, u, skill, target, light = 10) {
   return b.heroAct(u, { skill, target: target ? target.uid : null });
 }
 const dmgTo = (ev, t) => ev.filter((e) => e.t === 'hit' && (!t || e.u === t)).reduce((s, e) => s + (e.dmg || 0) + (e.absorbed || 0), 0);
-const hitsTo = (ev, t) => ev.filter((e) => e.t === 'hit' && (!t || e.u === t)).length;
+// 몇 대 쳤나 (재 터짐은 한 대가 아니라 그 한 대에 딸린 것이라 뺌)
+const hitsTo = (ev, t) => ev.filter((e) => e.t === 'hit' && !e.burst && (!t || e.u === t)).length;
 // 같은 조건에서 특성이 있을 때 / 없을 때 피해 비율
 function cmp(party, k, fn, opt = {}) {
   const A = mk(party, { ...opt, picks: withTrait(k) }), B = mk(party, opt);
@@ -86,6 +88,43 @@ for (const [id, tiers] of Object.entries(TREE)) {
     ok(!heroSkills(id, 5, [], { [id]: { [l]: a } }, l - 1).includes(a), `${HEROES[id].name}: Lv${l} 기술은 레벨이 모자라면 없음`);
     ok(!heroSkills(id, 5, [a, b], {}, 9).some((x) => x === a || x === b), `${HEROES[id].name}: 예전 저장의 ${SKILLS[a].name}(이야기로 익힌 것)은 고르기 없이 생기지 않음`);
   }
+}
+
+
+// ───── 2-1. 배우지 않은 기술의 강화는 못 고름 ─────
+section('배우지 않은 기술의 강화는 못 고름');
+{
+  // 기술 이름이 설명에 나오는 특성은 모두 needs 가 있어야 함 (처음부터 가진 기술은 빼고)
+  for (const [id, tiers] of Object.entries(TREE)) {
+    const base = (BASE_SKILLS[id] || []).map(([, k]) => k);
+    const treeSk = tiers.flatMap(([, a, b]) => [a, b]).filter((k) => SKILLS[k]);
+    for (const [l, a, b] of tiers) {
+      for (const k of [a, b]) {
+        const T = TRAITS[k];
+        if (!T) continue;
+        const named = treeSk.filter((sk) => T.desc.includes(SKILLS[sk].name) || (sk === 'serin_smoke' && T.desc.includes('연막')));
+        const unmet = named.filter((sk) => !(T.needs || []).includes(sk));
+        ok(!unmet.length, `${T.name}: 설명에 나온 갈래 기술(${named.map((x) => SKILLS[x].name).join(', ') || '없음'})이 조건에 들어 있음`);
+        for (const sk of T.needs || []) {
+          const at = tiers.find(([, x, y]) => x === sk || y === sk);
+          ok(base.includes(sk) || (at && at[0] < l), `${T.name}: 필요한 ${SKILLS[sk].name}은 더 낮은 레벨(${at ? 'Lv' + at[0] : '기본'})에서 배움`);
+          const P0 = {}, P1 = {};
+          for (const [l2, x, y] of tiers) if (l2 < l) { P1[l2] = x === sk || y === sk ? sk : x; P0[l2] = x === sk ? y : y === sk ? x : x; }
+          ok(!canPick(id, k, P0) && canPick(id, k, P1), `${T.name}: ${SKILLS[sk].name} 없으면 못 고르고, 있으면 고름`);
+        }
+      }
+      ok(canPick(id, a, {}) || canPick(id, b, {}) || TRAITS[a]?.needs?.length + TRAITS[b]?.needs?.length < 2, `${HEROES[id].name} Lv${l}: 두 갈래가 함께 막히는 일 없음`);
+      ok(!(TRAITS[a]?.needs && TRAITS[b]?.needs), `${HEROES[id].name} Lv${l}: 한쪽은 늘 고를 수 있음`);
+    }
+  }
+  // 상태: 막힌 쪽을 고르려 하면 다른 쪽이 들어감 (예전 자동 고르기 · 잘못된 입력 대비)
+  const S = new State();
+  S.picks = { bran: { 2: 'bran_heavy' } };
+  S.pick('bran', 7, 'tr_bran_wall');
+  ok(S.picks.bran[7] === 'tr_bran_rage', `상태: 방패벽 없이 철벽을 고르면 분노가 들어감 (${S.picks.bran[7]})`);
+  S.picks.mira = { 2: 'mira_veil' };
+  S.pick('mira', 7, 'tr_mira_thick');
+  ok(S.picks.mira[7] === 'tr_mira_thick', '상태: 빛의 장막을 배웠으면 두꺼운 장막을 고름');
 }
 
 // ───── 3. 특성 ─────
@@ -567,6 +606,60 @@ for (const [sk, pow, en] of [['bran_spin', 0.7, 't_dummy'], ['mira_dawn', 0.9 * 
 {
   const newSk = [...new Set(Object.values(TREE).flatMap((t) => t.flatMap(([, a, b]) => [a, b])).filter((k) => SKILLS[k]))];
   console.log(`  (갈래 기술 ${newSk.length}개 가운데 예전부터 있던 것: ${['ian_sweep', 'ian_hook', 'mira_veil', 'mira_purify', 'bran_wall', 'bran_judgment', 'serin_execute', 'serin_smoke', 'corwin_rally', 'corwin_bash'].filter((k) => newSk.includes(k)).length}개)`);
+}
+
+// ───── 6. 재 터짐: 빛이 재로 된 적에 닿으면 한 대 뒤 따로 더 들어감 ─────
+section('재 터짐 (등불 · 빛 기술 → 재로 된 적)');
+{
+  const lampEv = (enemies, prep) => {
+    const B = mk(['mira'], { enemies }), m = big(B.hero('mira'));
+    if (prep) prep(B, m);
+    return { B, ev: act(B, m, 'mira_lamp', B.foe()) };
+  };
+  {
+    const { B, ev } = lampEv(['t_shade']), hs = ev.filter((e) => e.t === 'hit');
+    const main = expect(1000, 0.8);
+    ok(hs.length === 2 && !hs[0].burst && hs[1].burst && hs[0].dmg === main && hs[1].dmg === Math.round(main * 1.1), `등불 휘두르기 → 허수 그림자: 한 대 ${hs[0]?.dmg} (기대 ${main}) 뒤 재 터짐 +${hs[1]?.dmg} (기대 ${Math.round(main * 1.1)}) · 합 ×2.1`);
+  }
+  {
+    const { ev } = lampEv(['t_dummy']);
+    ok(!ev.some((e) => e.burst) && dmgTo(ev) === expect(1000, 0.8), `등불 휘두르기 → 재가 아닌 적: 재 터짐 없음 (${dmgTo(ev)})`);
+  }
+  {
+    const B = mk(['mira'], { enemies: ['t_shade'], picks: { mira: { 3: 'tr_mira_flame' } } }), m = big(B.hero('mira'));
+    const hs = act(B, m, 'mira_lamp', B.foe()).filter((e) => e.t === 'hit');
+    ok(hs[0].dmg === expect(1000, 0.8) && hs[1].dmg === Math.round(hs[0].dmg * (2.1 * 1.2 - 1)), `타오르는 등불: 재 터짐이 커짐 (+${hs[1].dmg}, 합 ×${(2.1 * 1.2).toFixed(2)})`);
+    const B2 = mk(['mira'], { enemies: ['t_shade'], picks: { mira: { 3: 'tr_mira_flame', 2: 'mira_ember' } } }), m2 = big(B2.hero('mira'));
+    const h2 = act(B2, m2, 'mira_ember', B2.foe()).filter((e) => e.t === 'hit');
+    ok(h2.length === 2 && h2[1].burst && h2[1].dmg === Math.round(h2[0].dmg * 0.2), `타오르는 등불: 불티도 재에 닿으면 +20% 만큼 터짐 (+${h2[1]?.dmg})`);
+  }
+  {
+    // 한 대로는 안 쓰러지고 재 터짐에 쓰러지면: 쓰러짐 · 추격(빛 +1)이 재 터짐에 붙음
+    const B = mk(['ian'], { enemies: ['t_shade', 't_dummy'], picks: { ian: { 5: 'tr_ian_chase', 8: 'ian_hunt' } } }), u = big(B.hero('ian'));
+    const main = expect(1000, 1.3);
+    B.foe().hp = main + 5;
+    B.light = 9;
+    const ev = act(B, u, 'ian_hunt', B.foe(), 9), hs = ev.filter((e) => e.t === 'hit');
+    ok(!hs[0].died && hs[1].burst && hs[1].died && B.foe(0).dead && B.light === 9 - 3 + 1, `재 터짐으로 쓰러뜨림: 한 대 ${hs[0].dmg} → 터짐에 쓰러짐, 추격 빛 ${B.light} (9 - 3 + 1)`);
+  }
+  {
+    // 장막(막음)이 있으면 막힌 양까지 쳐서 터짐
+    const { ev } = lampEv(['t_shade'], (B) => (B.foe().st.shield = 50));
+    const hs = ev.filter((e) => e.t === 'hit');
+    ok(hs[1].dmg + hs[1].absorbed === Math.round((hs[0].dmg + hs[0].absorbed) * 1.1), `장막 낀 재 적: 막힌 것까지 쳐서 터짐 (${hs[0].dmg}+막음${hs[0].absorbed} → +${hs[1].dmg})`);
+  }
+  // 어느 적이 '재로 된 적'인가: 등불 휘두르기를 실제 적에게 휘둘러 봄
+  const ash = [], not = [];
+  for (const [k, E] of Object.entries(ENEMIES)) {
+    if (k.startsWith('t_') || E.untouchable) continue;
+    const B = mk(['mira'], { enemies: [k] }), m = big(B.hero('mira'));
+    B.foe().hp = B.foe().maxHp = 1e7;
+    const burst = act(B, m, 'mira_lamp', B.foe()).some((e) => e.burst);
+    ok(burst === !!E.shade, `${E.name}: ${E.shade ? '재로 된 적 → 터짐' : '사람 · 그 밖 → 안 터짐'}`);
+    (burst ? ash : not).push(E.name);
+  }
+  console.log(`  · 터지는 적: ${[...new Set(ash)].join(', ')}`);
+  console.log(`  · 안 터지는 적: ${[...new Set(not)].join(', ')}`);
 }
 
 console.log(`\n검사 ${checks}개 — ${fails ? `✗ ${fails}개 틀림` : '모두 맞음'}`);

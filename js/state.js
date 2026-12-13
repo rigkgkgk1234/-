@@ -1,5 +1,5 @@
 // 게임 상태 · 저장/불러오기 · 영구 기록(엔딩, 읽은 대사, 설정)
-import { TREE, XP_AT, MAX_LV, LV_FLOOR, HEROES } from './data/battle.js';
+import { TREE, XP_AT, MAX_LV, LV_FLOOR, HEROES, canPick } from './data/battle.js';
 
 export const TRUST = { mira: '미라', bran: '브란', serin: '세린' };
 
@@ -131,8 +131,12 @@ export class State {
     return list.filter((id) => HEROES[id] && this.pending(id).length);
   }
   pick(id, l, choice) {
-    this.picks[id] = this.picks[id] || {};
-    if (!this.picks[id][l]) this.picks[id][l] = choice;
+    const P = (this.picks[id] = this.picks[id] || {});
+    if (P[l]) return;
+    // 배우지 않은 기술을 강하게 하는 특성은 못 고름 → 다른 쪽
+    const t = (TREE[id] || []).find((x) => x[0] === l);
+    if (t && !canPick(id, choice, P)) choice = choice === t[1] ? t[2] : t[1];
+    P[l] = choice;
   }
   snapshot() {
     return clone({ v: this.v, items: this.items, party: this.party, names: this.names, log: this.log, skills: this.skills, chapter: this.chapter, scene: this.scene, mode: this.mode, playtime: this.playtime, rested: this.rested, diff: this.diff, look: this.look, lv: this.lv, xp: this.xp, picks: this.picks });

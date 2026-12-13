@@ -52,6 +52,7 @@ export const TREE = {
 };
 
 // 특성: 늘 켜져 있는 능력 (battle_core 에서 u.tr 로 합쳐 씀)
+//  needs: 어떤 기술을 강하게 하는 특성 — 그 기술을 배웠을 때만 고를 수 있음
 export const TRAITS = {
   tr_ian_edge: { name: '날 선 창끝', desc: '찌르기 피해 +20%', skillMul: { ian_strike: 0.2 } },
   tr_ian_body: { name: '단단한 몸', desc: '최대 체력 +12%', hp: 0.12 },
@@ -61,20 +62,20 @@ export const TRAITS = {
   tr_ian_shake: { name: '재 털기', desc: '차례마다 50% 확률로 재 1을 털어낸다', shake: 0.5 },
   tr_ian_crit: { name: '급소', desc: '치명타 확률 +10%', crit: 0.1 },
   tr_ian_shield: { name: '마지막 방패', desc: '동료가 쓰러질 공격을 전투마다 한 번 대신 받는다', lastShield: 1 },
-  tr_mira_flame: { name: '타오르는 등불', desc: '재그림자에게 주는 피해 +20%', vsShade: 0.2 },
+  tr_mira_flame: { name: '타오르는 등불', desc: '재로 된 적에게 주는 피해 +20%', vsShade: 0.2 },
   tr_mira_hands: { name: '따스한 손', desc: '회복량 +20%', healMul: 0.2 },
   tr_mira_overflow: { name: '빛 넘침', desc: '기술을 쓰면 25% 확률로 빛 1을 돌려받는다', refund: 0.25 },
   tr_mira_clear: { name: '맑은 빛', desc: '회복 기술이 재를 1 더 털어낸다', cleansePlus: 1 },
   tr_mira_focus: { name: '집중', desc: '빛이 4 이상일 때 기술 피해 +20%', focus: 0.2 },
-  tr_mira_thick: { name: '두꺼운 장막', desc: '장막으로 막는 양 +30%', shieldMul: 0.3 },
+  tr_mira_thick: { name: '두꺼운 장막', desc: '장막으로 막는 양 +30%', shieldMul: 0.3, needs: ['mira_veil'] },
   tr_mira_spread: { name: '불꽃 번짐', desc: '적을 쓰러뜨리면 다른 적들에게 작은 피해', splash: 0.3 },
   tr_mira_pray: { name: '기도', desc: '전투가 시작될 때 동료 모두 작은 장막을 두른다', pray: 0.1 },
   tr_bran_blade: { name: '무거운 검', desc: '공격 +10%', atk: 0.1 },
   tr_bran_armor: { name: '두꺼운 갑옷', desc: '방어 +15%', def: 0.15 },
-  tr_bran_press: { name: '압박', desc: '기절한 적에게 피해 +30%', vsStun: 0.3 },
+  tr_bran_press: { name: '압박', desc: '기절한 적에게 피해 +30%', vsStun: 0.3, needs: ['bran_judgment'] },
   tr_bran_taunt: { name: '끈질긴 도발', desc: '도발이 한 차례 더 간다', tauntPlus: 1 },
   tr_bran_rage: { name: '분노', desc: '맞을 때마다 다음 공격 +10% (최대 3번)', rage: 0.1 },
-  tr_bran_wall: { name: '철벽', desc: '방패벽 피해 감소 40% → 55%', wallPlus: 0.15 },
+  tr_bran_wall: { name: '철벽', desc: '방패벽 피해 감소 40% → 55%', wallPlus: 0.15, needs: ['bran_wall'] },
   tr_bran_exec: { name: '처형자', desc: '체력 30% 이하인 적에게 피해 +30%', vsLow: 0.3 },
   tr_bran_iron: { name: '무너지지 않는 벽', desc: '방어 태세 중엔 재가 쌓이지 않는다', guardAsh: 1 },
   tr_serin_quick: { name: '날렵함', desc: '속도 +10%', spd: 0.1 },
@@ -84,12 +85,22 @@ export const TRAITS = {
   tr_serin_hunter: { name: '사냥꾼', desc: '독에 걸린 적에게 피해 +20%', vsPoison: 0.2 },
   tr_serin_chance: { name: '기회 포착', desc: '적의 차례가 늦춰질 때 빛 +1', delayLight: 1 },
   tr_serin_shade: { name: '그림자', desc: '치명타 피해 +40%', critDmg: 0.4 },
-  tr_serin_confuse: { name: '교란', desc: '연막이 한 차례 더 가고 회피 +10%', smokePlus: 1 },
+  tr_serin_confuse: { name: '교란', desc: '연막이 한 차례 더 가고 회피 +10%', smokePlus: 1, needs: ['serin_smoke'] },
   tr_corwin_lead: { name: '돌격대장', desc: '돌격 피해 +20%', skillMul: { corwin_charge: 0.2 } },
   tr_corwin_oath: { name: '기사의 맹세', desc: '최대 체력 +15%', hp: 0.15 },
   tr_corwin_van: { name: '선봉', desc: '전투의 첫 차례가 빨리 온다', van: 1 },
-  tr_corwin_flag: { name: '깃발', desc: '외침이 한 차례 더 간다', rallyPlus: 1 },
+  tr_corwin_flag: { name: '깃발', desc: '외침이 한 차례 더 간다', rallyPlus: 1, needs: ['corwin_rally'] },
 };
+// 갈래에서 k 를 고를 수 있나 (P: 그 동료가 지금까지 고른 것 { 레벨: id })
+export function needsOf(k) {
+  return (TRAITS[k] && TRAITS[k].needs) || null;
+}
+export function canPick(id, k, P = {}) {
+  const N = needsOf(k);
+  if (!N) return true;
+  const known = new Set([...(BASE_SKILLS[id] || []).map(([, s]) => s), ...Object.values(P || {})]);
+  return N.some((s) => known.has(s));
+}
 
 export const SKILLS = {
   ian_strike: { name: '찌르기', tgt: 'enemy', pow: 1.0, gain: 1, anim: 'thrust', desc: '갈고리창으로 찌른다.' },
@@ -97,9 +108,9 @@ export const SKILLS = {
   ian_guard: { name: '수호', tgt: 'ally', protect: true, gain: 1, anim: 'guard', desc: '다음 차례까지 동료 하나에게 오는 공격을 대신 받으며, 자신은 방어 태세를 취한다.' },
   ian_sweep: { name: '휩쓸기', tgt: 'allEnemies', pow: 0.62, cost: 3, anim: 'sweep', desc: '창을 크게 휘둘러 모든 적을 벤다.' },
   ian_resolve: { name: '결의', tgt: 'enemy', pow: 1.6, missing: 1.2, cost: 4, anim: 'thrust', desc: '잃은 체력이 많을수록 강해지는 일격. 끝까지 놓지 않겠다는 마음이 담겼다.' },
-  mira_lamp: { name: '등불 휘두르기', tgt: 'enemy', pow: 0.8, vsShade: 1.9, gain: 1, anim: 'lamp', desc: '등불로 후려친다. 재그림자에게 특히 아프다.' },
+  mira_lamp: { name: '등불 휘두르기', tgt: 'enemy', pow: 0.8, vsShade: 2.1, gain: 1, anim: 'lamp', desc: '등불로 후려친다. 재로 된 적은 빛이 닿은 자리에서 재가 터져 훨씬 아프다.' },
   mira_heal: { name: '따스한 빛', tgt: 'ally', heal: 0.22, healAtk: 1.0, cleanse: 2, cost: 2, anim: 'cast', desc: '동료 하나의 상처를 감싸고 재 2를 털어낸다.' },
-  mira_requiem: { name: '진혼', tgt: 'enemy', pow: 0.9, vsShade: 1.4, rest: 0.42, cost: 2, anim: 'cast', desc: '체력이 42% 이하인 재그림자를 죽이지 않고 고이 잠재운다. 그 밖의 적은 빛으로 공격한다.' },
+  mira_requiem: { name: '진혼', tgt: 'enemy', pow: 0.9, vsShade: 1.4, rest: 0.42, cost: 2, anim: 'cast', desc: '체력이 42% 이하인 재로 된 적(우두머리 말고)을 죽이지 않고 고이 잠재운다. 그 밖의 적은 빛으로 공격한다.' },
   mira_veil: { name: '빛의 장막', tgt: 'allAllies', shield: 0.16, shieldAtk: 1.2, cost: 3, anim: 'cast', desc: '모든 동료를 빛의 장막으로 감싸 피해를 막는다.' },
   mira_purify: { name: '정화의 불꽃', tgt: 'allEnemies', pow: 0.55, vsShade: 2.0, cleanseAll: true, cost: 4, anim: 'cast', desc: '모든 동료의 재를 씻어내고 모든 적을 태운다.' },
   bran_smash: { name: '내려치기', tgt: 'enemy', pow: 1.0, gain: 1, anim: 'swing', desc: '검으로 내려친다.' },
@@ -118,13 +129,13 @@ export const SKILLS = {
   ian_brace: { name: '버티기', tgt: 'self', guard: true, cleanseSelf: 2, haste: 0.5, cost: 1, anim: 'guard', desc: '방어 태세를 취하고 재 2를 털어낸다. 다음 차례가 빨리 온다.' },
   ian_flurry: { name: '연속 찌르기', tgt: 'enemy', pow: 0.45, hits: 3, cost: 3, anim: 'thrust', desc: '적 하나를 세 번 찌른다.' },
   ian_bulwark: { name: '모두 지키기', tgt: 'self', protectAll: true, cost: 3, anim: 'guard', desc: '다음 차례까지 동료 모두에게 오는 공격을 대신 받는다 (받는 피해 -40%).' },
-  ian_hunt: { name: '등불 사냥', tgt: 'enemy', pow: 1.3, vsShade: 2, cost: 3, anim: 'thrust', desc: '재그림자에게 두 배로 아픈 일격.' },
+  ian_hunt: { name: '등불 사냥', tgt: 'enemy', pow: 1.3, vsShade: 2, cost: 3, anim: 'thrust', desc: '재로 된 적에게 두 배로 아픈 일격.' },
   ian_raise: { name: '일으켜 세우기', tgt: 'fallen', revive: 0.3, cost: 4, anim: 'cast', desc: '쓰러진 동료를 체력 30%로 일으킨다.' },
-  mira_ember: { name: '불티', tgt: 'enemy', pow: 0.5, burn: [0.35, 3], cost: 1, anim: 'cast', desc: '적 하나에 불을 붙여 세 차례 동안 태운다. 재그림자는 두 배.' },
+  mira_ember: { name: '불티', tgt: 'enemy', pow: 0.5, burn: [0.35, 3], cost: 1, anim: 'cast', desc: '적 하나에 불을 붙여 세 차례 동안 태운다. 재로 된 적은 두 배.' },
   mira_dew: { name: '새벽 이슬', tgt: 'allAllies', heal: 0.13, healAtk: 0.4, cost: 3, anim: 'cast', desc: '동료 모두의 체력을 조금씩 회복한다.' },
-  mira_spear: { name: '빛의 창', tgt: 'enemy', pow: 1.5, vsShade: 2, cost: 3, anim: 'cast', desc: '빛을 모아 적 하나를 꿰뚫는다. 재그림자는 두 배.' },
+  mira_spear: { name: '빛의 창', tgt: 'enemy', pow: 1.5, vsShade: 2, cost: 3, anim: 'cast', desc: '빛을 모아 적 하나를 꿰뚫는다. 재로 된 적은 두 배.' },
   mira_bless: { name: '축복', tgt: 'ally', noSelf: true, haste: 1, buff: 'atk', turns: 2, cost: 2, anim: 'cast', desc: '동료 하나의 차례를 바로 당기고 공격력을 높인다.' },
-  mira_dawn: { name: '동트는 빛', tgt: 'allEnemies', pow: 0.9, vsShade: 1.6, cost: 5, anim: 'cast', desc: '모든 적에게 큰 빛 피해. 재그림자는 1.6배.' },
+  mira_dawn: { name: '동트는 빛', tgt: 'allEnemies', pow: 0.9, vsShade: 1.6, cost: 5, anim: 'cast', desc: '모든 적에게 큰 빛 피해. 재로 된 적은 1.6배.' },
   mira_ward: { name: '등불 지키기', tgt: 'allAllies', ashGuard: 2, regen: 0.06, cost: 4, anim: 'cast', desc: '두 차례 동안 동료 모두 재가 쌓이지 않고 조금씩 회복한다.' },
   bran_heavy: { name: '힘껏 베기', tgt: 'enemy', pow: 1.45, cost: 2, anim: 'swing', desc: '크게 휘둘러 강하게 벤다.' },
   bran_stand: { name: '굳건히', tgt: 'self', dr: [0.6, 2], taunt: 2, cost: 2, anim: 'guard', desc: '두 차례 동안 받는 피해 -60%, 적의 공격을 끌어온다.' },

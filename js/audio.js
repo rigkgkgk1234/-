@@ -643,6 +643,16 @@ function play1(name, p) {
       shimmer(ctx.currentTime, 0.07, 0.16);
       tone(1760, 0.1, 'sine', 0.022, 0.02);
       break;
+    case 'ashBurst': {
+      // 빛에 닿은 재가 팍 터짐: 퍽(낮게 훑어 내림) + 탁 + 타닥타닥 + 반짝
+      const t = ctx.currentTime, o = sfxOut || sfxBus;
+      burst(t, { type: 'lowpass', f: 2400, f1: 260, a: 0.003, d: 0.18, v: 0.55 }, o);
+      burst(t, { f: 2200, q: 1.3, d: 0.04, v: 0.3 }, o);
+      tone(150, 0.13, 'sine', 0.12, 0, -70, o);
+      for (let i = 0; i < 4; i++) burst(t + 0.035 + i * 0.032 + Math.random() * 0.012, { type: 'highpass', f: 3000 + Math.random() * 1600, d: 0.007, v: 0.13 - i * 0.025 }, o);
+      shimmer(t + 0.015, 0.05, 0.28);
+      break;
+    }
     case 'ash':
       noiseHit(ctx.currentTime, 0.18, 900, 'bandpass', 0.35, sfxOut);
       tone(110, 0.4, 'sawtooth', 0.04, 0, -30);

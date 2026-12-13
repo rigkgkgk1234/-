@@ -37,7 +37,7 @@ export function heroTraits(id, picks, lv = 99) {
     const T = TRAITS[t];
     if (!T) continue;
     for (const [k, v] of Object.entries(T)) {
-      if (k === 'name' || k === 'desc') continue;
+      if (k === 'name' || k === 'desc' || k === 'needs') continue;
       if (k === 'skillMul') for (const [sk, m] of Object.entries(v)) out.skillMul[sk] = (out.skillMul[sk] || 0) + m;
       else out[k] = (out[k] || 0) + v;
     }
@@ -584,8 +584,8 @@ export class Battle {
     // 한 대 (기술 · 특성 배율을 모두 얹음)
     const hitOnce = (t, pow, first) => {
       let p = pow;
-      if (S.vsShade && t.shade) p *= S.vsShade;
-      if (tr.vsShade && t.shade) p *= 1 + tr.vsShade;
+      // 빛이 재로 된 적(shade)에 닿으면: 한 대 친 뒤 재가 터지며 더 들어감 (따로 떼어 보여 줌)
+      const ashMul = t.shade ? (S.vsShade || 1) * (1 + (tr.vsShade || 0)) : 1;
       if (S.missing) p *= 1 + (1 - u.hp / u.maxHp) * S.missing;
       if (S.execute && t.hp / t.maxHp <= S.execute[0]) p *= S.execute[1];
       if (S.hpScale) p *= Math.max(0.35, u.hp / u.maxHp);
@@ -613,7 +613,15 @@ export class Battle {
           delayed = true;
         }
       }
-      if (r.t === 'hit' && r.died && t.side === 'e') {
+      // 재 터짐: 들어간 피해(막힌 것 포함)의 (배율 - 1) 만큼 한 번 더
+      let died = r.t === 'hit' && r.died;
+      if (ashMul > 1 && r.t === 'hit' && !r.immune && !t.dead) {
+        const b = this.applyDamage(u, t, Math.max(1, Math.round((r.dmg + (r.absorbed || 0)) * (ashMul - 1))), {});
+        b.burst = true;
+        ev.push(b);
+        died = b.died;
+      }
+      if (died && t.side === 'e') {
         if (tr.killLight) this.gainLight(tr.killLight, ev);
         // 불꽃 번짐: 다른 적들에게 작은 피해
         if (tr.splash) for (const o of this.targetable()) if (o !== t) ev.push(this.hit(u, o, tr.splash));

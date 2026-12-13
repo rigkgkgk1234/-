@@ -252,7 +252,10 @@ export class Stage {
       if (p.weather) {
         p.x += (p.vx + Math.sin(this.t * 1.5 + p.sway) * 6) * dt;
         p.y += p.vy * dt;
-        if (p.y > H + 6 || p.y < -10 || p.x < -40 || p.x > W + 40) p.life = 0;
+        // 옆으로 나간 것은 반대쪽으로 돌림 — 카메라가 옆으로 가도 새로 보이는 칸이 비지 않게
+        //   (위에서 새로 떨어질 때까지 기다리면 한참 텅 비어 보임)
+        if (p.y > H + 6 || p.y < -10) p.life = 0;
+        else if (p.x < -40 || p.x > W + 40) p.x = ((((p.x + 40) % (W + 80)) + W + 80) % (W + 80)) - 40;
       } else {
         p.vy += (p.g || 0) * dt;
         p.x += p.vx * dt;

@@ -2,7 +2,7 @@
 // 자동 전투 AI로 각 조우를 여러 번 돌려 승률과 남은 체력을 봅니다.
 // 파티 레벨은 본 줄거리대로 싸워 왔을 때 그 전투 직전의 레벨, 갈래는 모두 공격(a) · 모두 지원(b) · 번갈아(mix)
 import { simulate } from '../js/battle_core.js';
-import { ENCOUNTERS, TREE } from '../js/data/battle.js';
+import { ENCOUNTERS, TREE, canPick } from '../js/data/battle.js';
 
 const diff = process.argv[2] || 'normal';
 const N = +(process.argv[3] || 200);
@@ -17,7 +17,11 @@ const LV = {
 const picks = {};
 for (const [h, t] of Object.entries(TREE)) {
   picks[h] = {};
-  t.forEach(([l, a, b], i) => (picks[h][l] = MODE === 'a' ? a : MODE === 'b' ? b : i % 2 ? b : a));
+  t.forEach(([l, a, b], i) => {
+    const k = MODE === 'a' ? a : MODE === 'b' ? b : i % 2 ? b : a;
+    // 배우지 않은 기술의 강화는 못 고름
+    picks[h][l] = canPick(h, k, picks[h]) ? k : k === a ? b : a;
+  });
 }
 
 // 조우별: [장, 최소 일행, 최대 일행]

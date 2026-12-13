@@ -1,5 +1,5 @@
 // 파티 레벨 화면: 전투 뒤 경험치 게이지 · 레벨 업 · 갈래 고르기 · 늦게 합류한 동료 따라잡기
-import { HEROES, TREE, TRAITS, SKILLS, BRANCH, XP_AT, MAX_LV, statLvl } from './data/battle.js';
+import { HEROES, TREE, TRAITS, SKILLS, BRANCH, XP_AT, MAX_LV, statLvl, canPick, needsOf } from './data/battle.js';
 import { portrait } from './art.js';
 import { h, makeCanvas } from './util.js';
 import { heroSkills } from './battle_core.js';
@@ -20,6 +20,17 @@ const optCost = (k) => {
   const S = SKILLS[k];
   return S && S.cost ? `빛 ${S.cost}` : S && S.gain ? `빛 +${S.gain}` : '';
 };
+// 받침에 맞춰 을/를
+const eul = (w) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return w + (c >= 0 && c < 11172 && c % 28 ? '을' : '를'); };
+// 기술을 강하게 하는 특성인데 그 기술을 배우지 않았으면: { never: 이제 배울 수 없음, text }
+function lockInfo(id, k, P = {}) {
+  if (canPick(id, k, P)) return null;
+  const N = needsOf(k);
+  const tiers = N.map((s) => (TREE[id] || []).find(([, a, b]) => a === s || b === s)).filter(Boolean);
+  const never = tiers.length > 0 && tiers.every(([l]) => P[l]);
+  const nm = eul(N.map((x) => (SKILLS[x] || { name: x }).name).join(' · '));
+  return { never, text: never ? `${nm} 배우지 않아 고를 수 없어요` : `${nm} 배우면 고를 수 있어요` };
+}
 function face(G, id, size = 64) {
   const [c, g] = makeCanvas(size, size);
   g.drawImage(portrait(G.state.look[id] || id, 'neutral'), 0, 0, size, size);
@@ -238,8 +249,16 @@ export function joinScreen(G, ids) {
 // 추천: 갈래를 번갈아 (기술은 앞쪽 갈래부터, 특성은 그 반대 → 한쪽에 치우치지 않게)
 function recommend(S, ids) {
   const out = [];
-  // Lv2 · 3 가 → Lv4 · 5 나 → Lv6 · 7 가 → Lv8 · 9 나
-  for (const id of ids) for (const [l, a, b] of S.pending(id)) out.push([id, l, Math.floor((l - 2) / 2) % 2 === 0 ? a : b]);
+  // Lv2 · 3 가 → Lv4 · 5 나 → Lv6 · 7 가 → Lv8 · 9 나 (배우지 않은 기술의 강화는 건너뜀)
+  for (const id of ids) {
+    const P = { ...(S.picks[id] || {}) };
+    for (const [l, a, b] of S.pending(id)) {
+      let k = Math.floor((l - 2) / 2) % 2 === 0 ? a : b;
+      if (!canPick(id, k, P)) k = k === a ? b : a;
+      P[l] = k;
+      out.push([id, l, k]);
+    }
+  }
   return out;
 }
 function recText(id, rec) {
@@ -270,29 +289,42 @@ function pickOne(G, id, [l, a, b], steps, i) {
   return new Promise((done) => {
     const trait = isTrait(a);
     const [A, B] = BRANCH[id] || ['', ''];
+    const P = G.state.picks[id] || {};
+    // 배우지 않은 기술을 강하게 하는 특성은 고를 수 없음 (다른 쪽이 정해짐)
+    const why = { [a]: lockInfo(id, a, P), [b]: lockInfo(id, b, P) };
     let sel = null;
     const cta = h('button', { class: 'cta off', text: trait ? '고를 특성을 누르세요' : '고를 기술을 누르세요' });
     const opt = (k, tag, cls) => {
-      const el = h('div', { class: 'lvopt', role: 'button' },
+      const el = h('div', { class: 'lvopt' + (why[k] ? ' locked' : ''), role: 'button' },
         h('span', { class: 'tag ' + cls, text: tag }), h('span', { class: 'n', text: optName(k) }), h('span', { class: 'c', text: optCost(k) }),
-        h('div', { class: 'd', text: optDesc(k) }));
+        h('div', { class: 'd', text: optDesc(k) }),
+        why[k] ? h('div', { class: 'why', text: '잠김 · ' + why[k].text }) : '');
       el.addEventListener('click', () => choose(k, el));
       return el;
     };
     const oa = opt(a, A, 'a'), ob = opt(b, B, 'b');
-    const choose = (k, el) => {
+    const choose = (k, el, quiet) => {
+      if (why[k]) {
+        sfx('deny');
+        el.classList.remove('nope');
+        void el.offsetWidth;
+        el.classList.add('nope');
+        return;
+      }
       if (sel === k) return;
-      sfx('move');
+      if (!quiet) sfx('move');
       sel = k;
       oa.classList.toggle('sel', el === oa);
       ob.classList.toggle('sel', el === ob);
       cta.classList.remove('off');
       cta.textContent = `${optName(k)} ${trait ? '익히기' : '배우기'}`;
     };
+    const forced = why[a] ? b : why[b] ? a : null;
+    if (forced) choose(forced, forced === a ? oa : ob, true);
     const multi = new Set(steps.map(([x]) => x)).size < steps.length;
     const stepEls = steps.length > 1 ? h('div', { class: 'steps' }, ...steps.map(([x, lx], j) => h('span', { class: j < i ? 'done' : j === i ? 'cur' : '', text: HEROES[x].name + (multi ? ` ${lx}` : '') + (j < i ? ' ✓' : '') }))) : '';
     const body = h('div', { class: 'lvup' },
-      h('div', { class: 'ph' }, face(G, id), h('div', {}, h('div', { class: 't1', text: HEROES[id].name }), h('div', { class: 't2', html: '둘 가운데 하나를 고릅니다.<br>한 번 고르면 바꿀 수 없어요.' }))),
+      h('div', { class: 'ph' }, face(G, id), h('div', {}, h('div', { class: 't1', text: HEROES[id].name }), h('div', { class: 't2', html: forced ? '배우지 않은 기술의 강화는 고를 수 없어<br>이번엔 이 갈래로 정해집니다.' : '둘 가운데 하나를 고릅니다.<br>한 번 고르면 바꿀 수 없어요.' }))),
       oa, ob, h('div', { class: 'lvbtns' }, cta, stepEls));
     const M = ui.openModal(`Lv ${l} · ${trait ? '특성' : '기술'} 고르기`, body, { noClose: true });
     M.win.classList.add('lvwin');
@@ -358,7 +390,7 @@ function heroTree(G, id, now) {
   const tree = h('div', { class: 'tree' }, h('div', { class: 'hd' }, h('span'), h('span', { text: A }), h('span', { text: B })));
   // 칸을 누르면 그 줄 아래에 설명 (한 번에 하나)
   let openEl = null, dsc = null;
-  const tell = (k, el, row) => {
+  const tell = (k, el, row, q) => {
     const same = openEl === el;
     if (openEl) openEl.classList.remove('sel');
     if (dsc) dsc.remove();
@@ -368,12 +400,12 @@ function heroTree(G, id, now) {
     openEl = el;
     el.classList.add('sel');
     const c = optCost(k);
-    dsc = h('div', { class: 'dsc' }, h('b', { text: optName(k) }), c ? h('span', { class: 'c', text: c }) : '', h('div', { text: optDesc(k) }));
+    dsc = h('div', { class: 'dsc' }, h('b', { text: optName(k) }), c ? h('span', { class: 'c', text: c }) : '', h('div', { text: optDesc(k) }), q ? h('div', { class: 'why', text: (q.never ? '잠김 · ' : '') + q.text }) : '');
     row.after(dsc);
   };
-  const cell = (k, cls, row) => {
-    const el = h('div', { class: 'o' + cls, role: 'button', text: optName(k), title: optDesc(k) });
-    el.addEventListener('click', () => tell(k, el, row));
+  const cell = (k, cls, row, q) => {
+    const el = h('div', { class: 'o' + cls, role: 'button', text: optName(k), title: optDesc(k) + (q ? ` (${q.text})` : '') });
+    el.addEventListener('click', () => tell(k, el, row, q));
     return el;
   };
   // Lv1: 처음부터 가진 기술 (+ 이야기 속에서 얻은 기술)
@@ -385,8 +417,13 @@ function heroTree(G, id, now) {
     const lock = l > S.lv, c = P[l], open = !lock && !c;
     const isNow = now && now.id === id && now.l === l;
     const r = h('div', { class: 'r' + (isNow ? ' now' : open ? ' open' : '') });
-    const cls = (k) => (c === k ? ' on' : '') + (lock || (c && c !== k) ? ' lock' : '');
-    r.append(h('div', { class: 'lv' + (isTrait(a) ? ' t' : ''), html: `Lv${l}` + (isTrait(a) ? '<br>특성' : '') }), cell(a, cls(a), r), cell(b, cls(b), r));
+    // 아직 정하지 않은 줄: 배우지 않은 기술의 강화면 막힘(이제 못 배움) · 조건(배우면 열림)
+    const info = (k) => (c ? null : lockInfo(id, k, P));
+    const cls = (k) => {
+      const q = info(k);
+      return (c === k ? ' on' : '') + (lock || (c && c !== k) || (q && q.never) ? ' lock' : '') + (q ? (q.never ? ' no' : ' cond') : '');
+    };
+    r.append(h('div', { class: 'lv' + (isTrait(a) ? ' t' : ''), html: `Lv${l}` + (isTrait(a) ? '<br>특성' : '') }), cell(a, cls(a), r, info(a)), cell(b, cls(b), r, info(b)));
     tree.append(r);
   }
   wrap.append(tree);
