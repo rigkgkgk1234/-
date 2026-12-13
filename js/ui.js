@@ -3,7 +3,7 @@ import { $, h, esc, makeCanvas, clamp, fmtTime, onTap } from './util.js';
 import { portrait, spriteSpan } from './art.js';
 import { iconHTML, iconTokens, installIcons } from './icons.js';
 import { LOOKS, SPEAKERS, EXPR } from './data/looks.js';
-import { TRUST, ITEMS, NAMES, PARTY_INFO } from './state.js';
+import { TRUST, ITEMS, NAMES, PARTY_INFO, SAVE_SLOTS } from './state.js';
 import { sfx, setVolumes, voiceBlip } from './audio.js';
 import { voiceOf, BY_NAME } from './voice.js';
 import { treeView } from './levelup.js';
@@ -115,9 +115,15 @@ export class UI {
         this.auto = !this.auto;
         this.skip = false;
       } else if (a === 'skip') {
-        this.skip = !this.skip;
         this.auto = false;
-        if (this.skip) this.advance();
+        if (!this.skip && this.wait && !this.wait.read && !this.g.meta.settings.skipUnread) {
+          // 지금 대사가 처음 보는 것이면 켜지 않고 바로 알려 줌
+          this.skip = false;
+          this.toast({ type: 'text', text: '처음 보는 대사는 빨리 넘길 수 없음. 설정에서 바꿀 수 있음.' });
+        } else {
+          this.skip = !this.skip;
+          if (this.skip) this.advance();
+        }
       } else if (a === 'log') this.openBacklog();
       else if (a === 'menu') this.g.openMenu();
       this.syncCtl();
@@ -680,12 +686,28 @@ export class UI {
       const sk = this.g.skillName(t.skill);
       el = h('div', { class: 'toast' }, h('span', { text: `${PARTY_INFO[t.id]?.name || t.id} — 새 기술 「${sk}」` }));
       sfx('item');
+    } else if (t.type === 'saved') {
+      // 자동 저장: 소리 없이 짧게, 여러 번 저장돼도 하나만
+      const old = box.querySelector('.toast.saved');
+      if (old && performance.now() - old._t < 1500) return;
+      old && old.remove();
+      el = h('div', { class: 'toast saved' }, h('span', { text: '자동 저장됨' }));
+      el._t = performance.now();
+      box.append(el);
+      setTimeout(() => el.remove(), 2600);
+      return;
     } else {
-      el = h('div', { class: 'toast' }, h('span', { text: t.text }));
+      // 같은 글이 이미 떠 있으면 그것을 지우고 새로 (단추를 여러 번 눌러도 쌓이지 않게)
+      for (const o of box.querySelectorAll('.toast.text')) if (o.textContent === t.text) o.remove();
+      el = h('div', { class: 'toast text' }, h('span', { text: t.text }));
       sfx('item');
     }
     box.append(el);
     setTimeout(() => el.remove(), 4000);
+  }
+  // 자동 저장 알림을 바로 지움 (장이 넘어갈 때)
+  clearSavedToast() {
+    for (const o of $('#toasts').querySelectorAll('.toast.saved')) o.remove();
   }
 
   // ───── 장 제목 · 쪽지 ─────
@@ -849,8 +871,8 @@ export class UI {
   // ───── 저장 · 불러오기 ─────
   openSaves(mode, onDone) {
     const M = this.g.meta;
-    const body = h('div', {});
-    const slots = mode === 'save' ? ['s1', 's2', 's3'] : ['auto', 's1', 's2', 's3'];
+    const body = h('div', { class: 'slots' });
+    const slots = mode === 'save' ? SAVE_SLOTS : ['auto', ...SAVE_SLOTS];
     const CH = ['서장', '1장', '2장', '3장', '4장', '5장', '종장'];
     // 이 목록에서 가장 최근에 저장한 칸을 강조
     let latest = null;
@@ -858,9 +880,11 @@ export class UI {
     for (const s of slots) {
       const d = M.saves[s];
       const label = s === 'auto' ? '자동 저장' : '기록 ' + s.slice(1);
-      const info = d ? `${CH[d.chapter] || ''} · ${d.place || ''} · ${fmtTime(d.playtime || 0)}  —  ${new Date(d.time).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : '비어 있음';
+      // 첫 줄: 장 · 곳 · 플레이 시간, 둘째 줄: 저장한 때
+      const info = d ? `${CH[d.chapter] || ''} · ${d.place || ''} · ${fmtTime(d.playtime || 0)}` : '비어 있음';
+      const when = d ? new Date(d.time).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
       const isNew = s === latest;
-      const b = h('button', { class: 'btn' + (isNew ? ' latest' : ''), disabled: mode === 'load' && !d }, label, isNew && h('span', { class: 'badge', text: '최근' }), h('small', { text: info }));
+      const b = h('button', { class: 'btn' + (isNew ? ' latest' : ''), disabled: mode === 'load' && !d }, label, isNew && h('span', { class: 'badge', text: '최근' }), h('small', { text: info }), when && h('small', { class: 'when', text: when }));
       b.addEventListener('click', async () => {
         if (mode === 'save') {
           if (d && !(await this.confirm('이 기록을 덮어쓸까요?'))) return this.openSaves(mode, onDone);

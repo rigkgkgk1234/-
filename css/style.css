@@ -524,6 +524,7 @@ body:not(.portrait) #dctl button {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  align-items: flex-start; /* 알림마다 제 글 길이만큼 */
   z-index: 4; /* 선택지 창(5) 아래 — 선택지가 많아 창이 무대 위까지 올라와도 가리지 않게 */
 }
 .toast {
@@ -553,6 +554,14 @@ body:not(.portrait) #dctl button {
 .toast.name {
   border-left-color: var(--blue);
   color: #dfe8ff;
+}
+/* 자동 저장: 작고 짧게 */
+.toast.saved {
+  border-left-color: var(--ash);
+  color: var(--dim);
+  font-size: 0.68em;
+  padding: 0.25em 0.7em 0.25em 0.5em;
+  animation: toastin 0.3s both, toastout 0.5s 2s both;
 }
 .toast .ar {
   font-weight: bold;
@@ -747,6 +756,20 @@ body.nomobile #walkpad {
   color: var(--dim);
   font-size: 0.78em;
   margin-top: 0.15em;
+}
+/* 저장 목록: 가로 화면에서는 두 줄로 (칸이 많아도 한눈에) */
+body:not(.portrait) .slots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 0.6em;
+}
+body:not(.portrait) .slots .btn small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.slots .btn small.when {
+  margin-top: 0;
 }
 /* 저장 목록: 가장 최근에 저장한 칸 */
 .btn.latest {

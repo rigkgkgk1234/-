@@ -183,6 +183,9 @@ export const DEFAULT_SETTINGS = {
   fontSize: 1,
 };
 
+// 손으로 저장하는 칸 (자동 저장 칸 'auto'는 따로)
+export const SAVE_SLOTS = ['s1', 's2', 's3', 's4', 's5'];
+
 export class Meta {
   constructor() {
     let d = null;

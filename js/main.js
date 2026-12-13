@@ -1,7 +1,7 @@
 // 재의 이름 — 게임 진행: 대본 실행기의 host, 화면 전환, 저장, 타이틀 · 엔딩
 import { $, h, esc, sleep, clamp, fmtTime } from './util.js';
 import { parseScript, mergeStories, evalCond, compileCond } from './script.js';
-import { State, Meta, TRUST, NAMES, ITEMS } from './state.js';
+import { State, Meta, TRUST, NAMES, ITEMS, SAVE_SLOTS } from './state.js';
 import { VM } from './vm.js';
 import { Stage } from './stage.js';
 import { UI, josa } from './ui.js';
@@ -142,7 +142,7 @@ class Game {
   // 앱을 내리거나 닫을 때: 탐색 중이면 지금 자리를 자동 저장
   saveOnLeave() {
     this.meta.flushRead();
-    if (this.saveData()) this.autosave();
+    if (this.saveData()) this.autosave(false);
     else this.meta.save();
   }
   back() {
@@ -207,6 +207,9 @@ class Game {
     // 불러오기 · 타이틀로 가기로 끊긴 실행: 뒷정리는 새 실행이 맡음
     if (tok !== this.runTok || reason === 'cancelled') return;
     this.scriptRunning = false;
+    // 빨리 넘기기는 한 대화(대본 한 번)에서만
+    this.ui.skip = false;
+    this.ui.syncCtl();
     this.ui.hideDialog();
     await this.ensureVisible();
     if (tok !== this.runTok) return;
@@ -232,6 +235,7 @@ class Game {
     this.ui.skip = false;
     this.ui.syncCtl();
     this.scriptRunning = false;
+    this.holdSaved = this.savedLater = false;
   }
   stale(gen) {
     return gen !== this.vm.gen;
@@ -323,6 +327,9 @@ class Game {
     this.base = this.resume = { kind: 'cp', state: this.state.snapshot(), pos, label: this.labelOf(pos), place: '' };
     this.meta.chapters[n] = { state: this.resume.state, pos, label: this.resume.label };
     this.meta.save();
+    // 장이 넘어가는 동안에는 자동 저장 알림을 띄우지 않고, 장 제목이 지나간 뒤에 띄움
+    this.ui.clearSavedToast();
+    this.holdSaved = true;
     this.autosave();
     this.ui.hideDialog();
     this.ui.hud(false);
@@ -333,6 +340,10 @@ class Game {
     await this.ui.card(a, b, 3.4);
     // 장마다 정해진 가장 낮은 레벨까지 올랐다면 알려 주고 갈래를 고름
     if (lv0 && this.state.lv > lv0 && !this.stale(gen)) await growScreen(this, lv0);
+    if (this.stale(gen)) return;
+    this.holdSaved = false;
+    if (this.savedLater) this.ui.toast({ type: 'saved' });
+    this.savedLater = false;
   }
   // 탐색 중 대화 · 조사를 시작하기 직전의 모습 (대화 중에 저장하면 이 지점으로)
   exploreSnap() {
@@ -438,12 +449,16 @@ class Game {
     this.ui.setCounter(t ? this.interp(t) : '');
   }
 
-  autosave() {
+  // show: 저장했다고 알림 (장이 넘어가는 동안에는 장 제목이 지나간 뒤로 미룸)
+  autosave(show = true) {
     const d = this.saveData();
     if (d) {
       this.lastAuto = this.state.playtime;
       this.meta.saves.auto = d;
       this.meta.save();
+      if (!show) return;
+      if (this.holdSaved) this.savedLater = true;
+      else this.ui.toast({ type: 'saved' });
     }
   }
   saveData() {
@@ -952,7 +967,7 @@ class Game {
     btn('타이틀로', async () => {
       this.ui.closeModal();
       if (await this.ui.confirm('타이틀로 돌아갈까요? 지금 진행은 자동 저장되어 *이어하기*로 계속할 수 있습니다.')) {
-        this.autosave();
+        this.autosave(false);
         this.toTitle();
       }
     });
@@ -982,7 +997,7 @@ class Game {
     if (M.saves.auto) add('이어하기', () => this.startFrom(M.saves.auto), `${CH_TITLES[M.saves.auto.chapter]?.join(' — ') || ''} · ${fmtTime(M.saves.auto.playtime || 0)}`);
     add('새로 시작', () => this.newGame());
     if (Object.keys(M.chapters).length > 1) add('장 선택', () => this.chapterSelect());
-    if (['s1', 's2', 's3'].some((k) => M.saves[k])) add('불러오기', () => this.ui.openSaves('load'));
+    if (SAVE_SLOTS.some((k) => M.saves[k])) add('불러오기', () => this.ui.openSaves('load'));
     add('엔딩 목록', () => this.endingList());
     add('설정', () => this.ui.openSettings());
     const found = Object.keys(M.endings).length;
