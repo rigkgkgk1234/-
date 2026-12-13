@@ -29,7 +29,7 @@ function lockInfo(id, k, P = {}) {
   const tiers = N.map((s) => (TREE[id] || []).find(([, a, b]) => a === s || b === s)).filter(Boolean);
   const never = tiers.length > 0 && tiers.every(([l]) => P[l]);
   const nm = eul(N.map((x) => (SKILLS[x] || { name: x }).name).join(' · '));
-  return { never, text: never ? `${nm} 배우지 않아 고를 수 없어요` : `${nm} 배우면 고를 수 있어요` };
+  return { never, text: never ? `${nm} 배우지 않아 고를 수 없음` : `${nm} 배우면 고를 수 있음` };
 }
 function face(G, id, size = 64) {
   const [c, g] = makeCanvas(size, size);
@@ -210,13 +210,13 @@ export function joinScreen(G, ids) {
       const a = heroStats(id, 1), b = heroStats(id, S.lv);
       body.append(h('div', { class: 'ph' }, face(G, id), h('div', {},
         h('div', { class: 't1', text: `${HEROES[id].name} · Lv ${S.lv}` }),
-        h('div', { class: 't2', html: S.lv > 1 ? `파티 레벨에 맞춰 성장했습니다.<br>체력 ${a.hp} → ${b.hp} · 공격 ${a.atk} → ${b.atk}` : '파티에 합류했습니다.' }))));
+        h('div', { class: 't2', html: S.lv > 1 ? `파티 레벨에 맞춰 성장함.<br>체력 ${a.hp} → ${b.hp} · 공격 ${a.atk} → ${b.atk}` : '파티에 합류함.' }))));
       if (ids.length === 1)
         for (const [l, x, y] of S.pending(id))
           body.append(h('div', { class: 'tier' }, h('span', { class: 'l', text: `Lv ${l}` }), h('span', { class: 'o', html: `${optName(x)} <i>또는</i> ${optName(y)}` }), h('span', { class: 'k', text: isTrait(x) ? '특성' : '기술' })));
     }
     const n = ids.reduce((s, id) => s + S.pending(id).length, 0);
-    body.append(h('div', { class: 'note', text: `그동안 놓친 갈래 ${n}개를 고를 수 있어요. 한 번 고르면 바꿀 수 없어요.` }));
+    body.append(h('div', { class: 'note', text: `그동안 놓친 갈래 ${n}개를 고를 수 있음. 한 번 고르면 바꿀 수 없음.` }));
     const rec = recommend(S, ids);
     const one = h('button', { class: 'cta', text: '하나씩 고르기' });
     const auto = h('button', { class: 'cta dim', text: `추천대로 고르기${ids.length === 1 ? ` (${recText(ids[0], rec)})` : ''}` });
@@ -293,7 +293,7 @@ function pickOne(G, id, [l, a, b], steps, i) {
     // 배우지 않은 기술을 강하게 하는 특성은 고를 수 없음 (다른 쪽이 정해짐)
     const why = { [a]: lockInfo(id, a, P), [b]: lockInfo(id, b, P) };
     let sel = null;
-    const cta = h('button', { class: 'cta off', text: trait ? '고를 특성을 누르세요' : '고를 기술을 누르세요' });
+    const cta = h('button', { class: 'cta off', text: trait ? '위에서 특성을 고름' : '위에서 기술을 고름' });
     const opt = (k, tag, cls) => {
       const el = h('div', { class: 'lvopt' + (why[k] ? ' locked' : ''), role: 'button' },
         h('span', { class: 'tag ' + cls, text: tag }), h('span', { class: 'n', text: optName(k) }), h('span', { class: 'c', text: optCost(k) }),
@@ -324,7 +324,7 @@ function pickOne(G, id, [l, a, b], steps, i) {
     const multi = new Set(steps.map(([x]) => x)).size < steps.length;
     const stepEls = steps.length > 1 ? h('div', { class: 'steps' }, ...steps.map(([x, lx], j) => h('span', { class: j < i ? 'done' : j === i ? 'cur' : '', text: HEROES[x].name + (multi ? ` ${lx}` : '') + (j < i ? ' ✓' : '') }))) : '';
     const body = h('div', { class: 'lvup' },
-      h('div', { class: 'ph' }, face(G, id), h('div', {}, h('div', { class: 't1', text: HEROES[id].name }), h('div', { class: 't2', html: forced ? '배우지 않은 기술의 강화는 고를 수 없어<br>이번엔 이 갈래로 정해집니다.' : '둘 가운데 하나를 고릅니다.<br>한 번 고르면 바꿀 수 없어요.' }))),
+      h('div', { class: 'ph' }, face(G, id), h('div', {}, h('div', { class: 't1', text: HEROES[id].name }), h('div', { class: 't2', html: forced ? '배우지 않은 기술의 강화는 고를 수 없음.<br>이번엔 이 갈래로 정해짐.' : '둘 가운데 하나를 고름.<br>한 번 고르면 바꿀 수 없음.' }))),
       oa, ob, h('div', { class: 'lvbtns' }, cta, stepEls));
     const M = ui.openModal(`Lv ${l} · ${trait ? '특성' : '기술'} 고르기`, body, { noClose: true });
     M.win.classList.add('lvwin');
@@ -375,7 +375,7 @@ export function treeView(G, o = {}) {
   }
   box.append(pane);
   show(party.includes(o.focus) ? o.focus : party[0]);
-  box.append(h('div', { class: 'note', html: '· 칸을 누르면 설명이 나와요.<br>· 고른 갈래는 바꿀 수 없어요.' + (o.inLevel ? '' : ' 아직 고르지 않은 것은 다음 전투 전에 고릅니다.') }));
+  box.append(h('div', { class: 'note', html: '· 칸을 누르면 설명이 나옴.<br>· 고른 갈래는 바꿀 수 없음.' + (o.inLevel ? '' : ' 아직 고르지 않은 것은 다음 전투 전에 고름.') }));
   return box;
 }
 function heroTree(G, id, now) {

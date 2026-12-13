@@ -455,7 +455,7 @@ export class UI {
       this.skip = false;
       this.syncCtl();
       // 처음 보는 대사에서는 빨리 넘기기가 멈춤 — 왜 꺼졌는지 알려 줌
-      this.toast({ type: 'text', text: '처음 보는 대사라서 빨리 넘기기를 멈췄습니다. 설정에서 바꿀 수 있어요.' });
+      this.toast({ type: 'text', text: '처음 보는 대사라서 빨리 넘기기를 멈춤. 설정에서 바꿀 수 있음.' });
     }
     return new Promise((res) => {
       this.wait = { res, t: 0, read };
