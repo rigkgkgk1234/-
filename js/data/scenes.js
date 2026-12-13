@@ -1,5 +1,6 @@
 // 장면 정의: 배경(테마 · 시간 · 소품) + 탐색할 수 있는 사람과 사물
 // 사물: kind npc | ghost | mon | spot | exit | deco, run = 대본 라벨, when = 조건
+// must: 이야기를 이어 가려면 꼭 들러야 하는 곳 — 이것만 머리 위에 ! 가 뜸. 나머지는 가까이 가야 이름표가 뜸
 const G = 200;
 
 const villageProps = (lit = true) => [
@@ -46,14 +47,17 @@ export const SCENES = {
     objects: [
       { id: 'v_exit_dock', kind: 'exit', x: 14, label: '선착장', run: 'v_exit_dock', dir: -1 },
       { id: 'v_eda', kind: 'npc', look: 'eda', x: 88, face: 1, run: 'v_eda', label: '에다' },
+      { id: 'v_laundry', kind: 'spot', x: 150, h: 40, run: 'v_laundry', label: '빨랫줄' },
       { id: 'v_woman', kind: 'npc', look: 'villager_f', x: 196, face: -1, run: 'v_woman', label: '빨래하는 아낙' },
       { id: 'v_tobi', kind: 'npc', look: 'tobi', x: 268, face: -1, run: 'v_tobi', label: '토비' },
       { id: 'v_holt', kind: 'npc', look: 'smith', x: 362, face: 1, run: 'v_holt', label: '대장장이 홀트' },
+      { id: 'v_crate', kind: 'spot', x: 430, h: 26, run: 'v_crate', label: '기사단의 짐' },
       { id: 'v_corwin', kind: 'npc', look: 'corwin', x: 470, face: 1, run: 'v_corwin', label: '젊은 기사' },
       { id: 'v_lamp', kind: 'spot', x: 520, h: 60, run: 'v_lamp', label: '마을의 등불' },
       { id: 'v_box', kind: 'spot', x: 590, h: 34, run: 'v_box', label: '제비뽑기 상자' },
       { id: 'v_godwin', kind: 'npc', look: 'godwin', x: 700, face: -1, run: 'v_godwin', label: '촌장 고드윈' },
       { id: 'v_bran', kind: 'npc', look: 'bran', x: 800, face: -1, run: 'v_bran', label: '브란' },
+      { id: 'v_fence', kind: 'spot', x: 860, h: 28, run: 'v_fence', label: '호숫가 울타리' },
     ],
   },
   village_dawn: {
@@ -77,6 +81,9 @@ export const SCENES = {
     ],
     objects: [
       { id: 'w_cart', kind: 'spot', x: 380, h: 30, run: 'w_cart', label: '부서진 마차' },
+      { id: 'w_rocks', kind: 'spot', x: 165, h: 22, run: 'w_rocks', label: '재에 덮인 바위' },
+      { id: 'w_tree', kind: 'spot', x: 262, h: 60, run: 'w_tree', label: '불탄 고목' },
+      { id: 'w_mark', kind: 'spot', x: 760, h: 60, run: 'w_mark', label: '표식이 새겨진 나무' },
       { id: 'w_herb', kind: 'spot', x: 640, h: 16, run: 'w_herb', label: '잿빛 약초', when: '!w_herb_taken' },
       { id: 'w_corwin', kind: 'npc', look: 'corwin', x: 470, face: -1, run: 'w_corwin', label: '코윈' },
       { id: 'w_bran', kind: 'npc', look: 'bran', x: 820, face: -1, run: 'w_bran', label: '브란' },
@@ -115,9 +122,10 @@ export const SCENES = {
     objects: [
       { id: 'c_mira', kind: 'npc', look: 'mira', x: 222, face: 1, run: 'c_mira', label: '미라', pose: 'kneel' },
       { id: 'c_bran', kind: 'npc', look: 'bran', x: 300, face: -1, run: 'c_bran', label: '브란' },
+      { id: 'c_pack', kind: 'spot', x: 345, h: 20, run: 'c_pack', label: '브란의 짐' },
       { id: 'c_corwin', kind: 'npc', look: 'corwin', x: 140, face: 1, run: 'c_corwin', label: '코윈', pose: 'kneel' },
       { id: 'c_serin', kind: 'npc', look: 'serin', x: 440, face: -1, run: 'c_serin', label: '세린', pose: 'kneel', when: "serin_fate=='prisoner'" },
-      { id: 'c_sleep', kind: 'spot', x: 110, h: 24, run: 'c_sleep', label: '잠자리에 든다', verb: '쉬기' },
+      { id: 'c_sleep', kind: 'spot', x: 110, h: 24, run: 'c_sleep', label: '잠자리에 든다', verb: '쉬기', must: true },
     ],
   },
 
@@ -144,13 +152,16 @@ export const SCENES = {
       { t: 'fence', x: 980, w: 100 },
     ],
     objects: [
-      { id: 's_chapel', kind: 'spot', x: 160, h: 40, run: 's_chapel', label: '예배당 (사제 일사)', verb: '들어가기' },
+      { id: 's_chapel', kind: 'spot', x: 160, h: 40, run: 's_chapel', label: '예배당 (사제 일사)', verb: '들어가기', must: true },
+      { id: 's_gate', kind: 'spot', x: 70, h: 50, run: 's_gate', label: '성문 게시판' },
       { id: 's_clinic', kind: 'spot', x: 295, h: 40, run: 's_clinic', label: '의원 (코윈)', verb: '들어가기' },
       { id: 's_fin', kind: 'npc', look: 'fin', x: 360, face: 1, run: 's_fin', label: '고아 소년' },
       { id: 's_beacon', kind: 'spot', x: 420, h: 110, run: 's_beacon', label: '꺼져 가는 등불' },
       { id: 's_serin', kind: 'npc', look: 'serin', x: 520, face: -1, run: 's_serin', label: '세린', when: "!serin_joined && (serin_fate=='prisoner' || serin_fate=='released')" },
-      { id: 's_warehouse', kind: 'spot', x: 620, h: 40, run: 's_warehouse', label: '잠긴 창고', verb: '조사' },
+      { id: 's_warehouse', kind: 'spot', x: 620, h: 40, run: 's_warehouse', label: '잠긴 창고', verb: '조사', must: true },
+      { id: 's_crates', kind: 'spot', x: 716, h: 26, run: 's_crates', label: '빈 상자 더미' },
       { id: 's_manor', kind: 'spot', x: 850, h: 40, run: 's_manor', label: '행정관 저택' },
+      { id: 's_lamppost', kind: 'spot', x: 950, h: 50, run: 's_lamppost', label: '저택 앞 가로등' },
       { id: 's_pier', kind: 'exit', x: 1086, label: '부두', run: 's_pier', dir: 1 },
       { id: 's_mira', kind: 'npc', look: 'mira', x: 450, face: -1, run: 's_mira', label: '미라' },
       { id: 's_bran', kind: 'npc', look: 'bran', x: 390, face: 1, run: 's_bran', label: '브란' },
@@ -209,10 +220,13 @@ export const SCENES = {
     ],
     objects: [
       { id: 'a_statue', kind: 'spot', x: 280, h: 118, run: 'a_statue', label: '부서진 성상' },
-      { id: 'a_ledger', kind: 'spot', x: 500, h: 30, run: 'a_ledger', label: '책상 위의 장부' },
+      { id: 'a_window', kind: 'spot', x: 128, h: 100, run: 'a_window', label: '깨진 색유리 창' },
+      { id: 'a_shelf', kind: 'spot', x: 428, h: 60, run: 'a_shelf', label: '약초 서가' },
+      { id: 'a_ledger', kind: 'spot', x: 500, h: 30, run: 'a_ledger', label: '책상 위의 장부', must: true },
       { id: 'a_journal', kind: 'spot', x: 560, h: 60, run: 'a_journal', label: '서가' },
       { id: 'a_painting', kind: 'spot', x: 637, h: 100, run: 'a_painting', label: '소녀의 초상' },
       { id: 'a_mira', kind: 'npc', look: 'mira', x: 760, face: -1, run: 'a_mira', label: '미라' },
+      { id: 'a_rubble', kind: 'spot', x: 872, h: 26, run: 'a_rubble', label: '돌무더기' },
       { id: 'a_bran', kind: 'npc', look: 'bran', x: 220, face: 1, run: 'a_bran', label: '브란', when: "bran_state!='left'" },
       { id: 'a_serin', kind: 'npc', look: 'serin', x: 340, face: -1, run: 'a_serin', label: '세린', when: 'p_serin' },
       { id: 'a_crypt', kind: 'exit', x: 975, label: '지하 묘소', run: 'a_crypt', dir: 1 },
@@ -251,9 +265,13 @@ export const SCENES = {
     props: [{ t: 'house', x: 40, w: 80, h: 60, lit: false, wall: '#3a3438' }, { t: 'laundry', x: 130, w: 60, y: 118 }, { t: 'house', x: 200, w: 70, h: 54, lit: true, wall: '#3e3638', win: 1 }, { t: 'barrel', x: 300 }, { t: 'well', x: 380 }, { t: 'house', x: 460, w: 90, h: 66, lit: true, wall: '#3a3438', door: true }, { t: 'lamp', x: 600, h: 40, lit: false }, { t: 'barricade', x: 660, w: 60 }],
     objects: [
       { id: 'l_kid', kind: 'npc', look: 'fin', x: 250, face: 1, run: 'l_kid', label: '아이들' },
+      { id: 'l_house', kind: 'spot', x: 78, h: 40, run: 'l_house', label: '불 꺼진 집' },
+      { id: 'l_laundry', kind: 'spot', x: 160, h: 40, run: 'l_laundry', label: '빨랫줄' },
       { id: 'l_old', kind: 'npc', look: 'villager_m', x: 330, face: -1, run: 'l_old', label: '늙은 짐꾼' },
       { id: 'l_woman', kind: 'npc', look: 'villager_f', x: 420, face: -1, run: 'l_woman', label: '빵 굽는 여자' },
-      { id: 'l_mira', kind: 'npc', look: 'mira', x: 510, face: -1, run: 'l_mira', label: '미라' },
+      { id: 'l_mira', kind: 'npc', look: 'mira', x: 510, face: -1, run: 'l_mira', label: '미라', must: true },
+      { id: 'l_lamp', kind: 'spot', x: 604, h: 44, run: 'l_lamp', label: '꺼진 가로등' },
+      { id: 'l_barricade', kind: 'spot', x: 690, h: 30, run: 'l_barricade', label: '바리케이드' },
       { id: 'l_go', kind: 'exit', x: 780, label: '대감시관의 관저', run: 'l_go', dir: 1 },
     ],
   },
@@ -265,11 +283,12 @@ export const SCENES = {
     id: 'safehouse', name: '왕도 — 숨은 방', width: 520, theme: 'interior', time: 'night', wall: '#3a2e2a', floor: '#221a16', dark: 0.5, music: 'camp', amb: 'fire', grass: false,
     props: [{ t: 'window', x: 70, y: 56, w: 30, h: 40, kind: 'lamp', sky: '#0e1024' }, { t: 'table', x: 190, candle: true }, { t: 'crate', x: 290 }, { t: 'fireplace', x: 420 }],
     objects: [
-      { id: 'n_mira', kind: 'npc', look: 'mira', x: 80, face: 1, run: 'n_mira', label: '미라 (창가)' },
+      { id: 'n_mira', kind: 'npc', look: 'mira', x: 80, face: 1, run: 'n_mira', label: '미라 (창가)', must: true },
       { id: 'n_bran', kind: 'npc', look: 'bran', x: 400, face: -1, run: 'n_bran', label: '브란', when: "p_bran" },
       { id: 'n_serin', kind: 'npc', look: 'serin', x: 270, face: -1, run: 'n_serin', label: '세린', when: 'p_serin', pose: 'kneel' },
       { id: 'n_lantern', kind: 'spot', x: 190, h: 30, run: 'n_lantern', label: '미라의 등불', when: 'ember_planted && !ember_found' },
-      { id: 'n_sleep', kind: 'spot', x: 330, h: 24, run: 'n_sleep', label: '마지막 밤을 보낸다', verb: '쉬기' },
+      { id: 'n_sleep', kind: 'spot', x: 330, h: 24, run: 'n_sleep', label: '마지막 밤을 보낸다', verb: '쉬기', must: true },
+      { id: 'n_hearth', kind: 'spot', x: 452, h: 30, run: 'n_hearth', label: '화덕 옆 바구니' },
     ],
   },
   plaza: {

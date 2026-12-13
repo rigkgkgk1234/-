@@ -238,7 +238,8 @@ export class Explore {
       }
     }
     P.x = clamp(P.x, 12, S.width - 12);
-    P.walking = moving;
+    // 대본이 이안을 걸리는 중(@move ian: 목적지가 있음)이면 걷는 그림을 대본에 맡김
+    if (!busy || P.target == null) P.walking = moving;
     if (moving) {
       sfx('step');
       const last = this.trail[this.trail.length - 1];
@@ -392,7 +393,8 @@ export class Explore {
     g.globalAlpha = 1;
   }
 
-  // 아직 조사하지 않은 곳에 작은 반짝임
+  // 아직 조사하지 않은 곳에 작은 반짝임 — 이야기를 이어 가는 데 꼭 필요한 곳(must)에만.
+  //  그 밖의 사람 · 사물은 표시 없이 가까이 가야 이름표가 뜸 (구석구석 살펴야 찾음)
   drawMarks(g, t) {
     if (!this.active || this.g.busy()) return;
     const st = this.g.stage;
@@ -410,7 +412,7 @@ export class Explore {
         }
         continue;
       }
-      if (this.g.state.v['seen_' + o.id] && !o.always) continue;
+      if (!o.must || (this.g.state.v['seen_' + o.id] && !o.always)) continue;
       // 사람 표시는 그 사람이 보일 때만 (대본이 잠깐 숨긴 사이 허공에 뜨지 않게)
       if (o.kind === 'npc' || o.kind === 'ghost' || o.kind === 'mon') {
         const a = st.actors.get('o:' + o.id);

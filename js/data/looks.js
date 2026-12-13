@@ -129,6 +129,22 @@ export const LOOKS = {
     build: 'old', top: '#5a4a3a', trim: '#3a3028', legs: '#5a4a3a', boots: '#2a2020', robe: 'robe', robeColor: '#5a4a3a',
     theme: '#a8b8d8',
   },
+  isak: {
+    name: '이삭', skin: '#e4bc9c', hair: '#5a4434', eye: '#7a7a6a',
+    hair_p: 'hood', sHair: 'hood', face: 'oval', eyes: 'kind', male: true,
+    extras: [], shade: true,
+    outfit: 'monk', cloth: '#6a5a48', cloth2: '#4a3e32', cloth3: '#c8a050', hood: '#6a5a48',
+    build: 'slim', top: '#6a5a48', trim: '#4a3e32', legs: '#6a5a48', boots: '#2a2020', robe: 'robe', robeColor: '#6a5a48',
+    theme: '#a8b8d8',
+  },
+  miel: {
+    name: '미엘', skin: '#ecc4a4', hair: '#7a5a3a', eye: '#6a6a7a',
+    hair_p: 'bun', sHair: 'bun', face: 'soft', eyes: 'soft', male: false,
+    extras: ['freckles'], shade: true,
+    outfit: 'mantle', cloth: '#e6e0d2', cloth2: '#6a6a80', cloth3: '#6a6a80',
+    build: 'slim', top: '#e6e0d2', trim: '#c8a050', legs: '#e6e0d2', boots: '#4a3428', robe: 'robe', robeColor: '#e6e0d2',
+    theme: '#a8b8d8',
+  },
   sol: {
     name: '솔', skin: '#f0c8a8', hair: '#4a3a30', eye: '#6a6a7a',
     hair_p: 'pigtails', sHair: 'pony', face: 'child', eyes: 'child', male: false,
@@ -246,7 +262,7 @@ export const LOOKS = {
 export const SPEAKERS = {
   이안: 'ian', 미라: 'mira', 브란: 'bran', 세린: 'serin', 코윈: 'corwin', 에다: 'eda', 고드윈: 'godwin',
   토비: 'tobi', 페트로: 'petro', 일사: 'ilsa', 핀: 'fin', 카스: 'kas', 바렉: 'varek', 엘라: 'ela',
-  오렌: 'oren', 솔: 'sol', 하멜: 'hamel', 가렛: 'garret', 테오: 'teo', 리네: 'line',
+  오렌: 'oren', 솔: 'sol', 하멜: 'hamel', 가렛: 'garret', 테오: 'teo', 리네: 'line', 이삭: 'isak', 미엘: 'miel',
   홀트: 'smith', 마르타: 'physician', 니아: 'nia', 도르크: 'merc',
   '마을 사람': 'villager_m', 아낙: 'villager_f', 경비병: 'guard', '등불 기사': 'knight', 반란군: 'rebel',
 };
