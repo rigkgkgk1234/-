@@ -18,7 +18,7 @@ const HUGE_X = 384;
 
 const TUT = {
   basic: ['전투의 기본', '위쪽 줄은 *행동 순서*입니다. 빠른 쪽이 더 자주 움직입니다.\n\n적의 머리 위 표시는 *다음에 할 행동*과 노리는 대상입니다. 빨갛게 깜박이는 칼 표시는 강한 공격이니 대비해야 합니다.\n\n기본 공격은 일행이 함께 쓰는 *빛*을 1 모읍니다. 강한 기술은 빛을 씁니다.\n\n재그림자에게 맞으면 이름 옆의 *재* 칸(○)이 채워집니다. 칸이 모두 차면 *잠식*되어 큰 피해를 입고 한 차례 쉬게 됩니다.\n\n*방어*는 받는 피해를 절반으로 줄이고 빛을 1 모읍니다.'],
-  mira: ['함께 싸우기', '미라의 *등불 휘두르기*가 재그림자처럼 재로 된 적에 닿으면, 잠시 뒤 재가 터지며 피해가 더 들어갑니다.\n\n*따스한 빛*은 체력을 돌려주고 쌓인 재를 털어냅니다.\n\n이안의 *수호*로 적이 노리는 동료를 대신 막을 수 있습니다.\n\n빛 막대 곁의 *자동* 단추를 누르면 일행이 알아서 싸웁니다. 전투가 어려우면 설정에서 *이야기 난이도*로 바꿀 수 있습니다.'],
+  mira: ['함께 싸우기', '미라의 *등불 휘두르기*가 재그림자처럼 재로 된 적에 닿으면, 잠시 뒤 재가 흩뿌려지며 피해가 더 들어갑니다.\n\n*따스한 빛*은 체력을 돌려주고 쌓인 재를 털어냅니다.\n\n이안의 *수호*로 적이 노리는 동료를 대신 막을 수 있습니다.\n\n빛 막대 곁의 *자동* 단추를 누르면 일행이 알아서 싸웁니다. 전투가 어려우면 설정에서 *이야기 난이도*로 바꿀 수 있습니다.'],
 };
 
 // 차례 · 대상 화살표 (도트, 진한 테두리 · 왼쪽 윗부분은 밝게) — 11×10, 끝이 (5, 8)
@@ -839,7 +839,7 @@ export class BattleView {
     if (!evs || !evs.length) return;
     const st = this.g.stage, B = this.B, tok = this.token;
     let moved = null;
-    // 재 터짐: 앞의 한 대에서 0.25초 뒤. 기다리지 않고 다음 일을 이어 감 (여럿을 치는 기술은 차례로 터짐)
+    // 재 흩뿌림: 앞의 한 대에서 0.25초 뒤. 기다리지 않고 다음 일을 이어 감 (여럿을 치는 기술은 차례로)
     const hitAt = new Map(), pend = [];
     for (let i = 0; i < evs.length; i++) {
       if (tok !== this.token) return;
@@ -1002,7 +1002,7 @@ export class BattleView {
       }
       this.renderParty();
     }
-    // 재 터짐 · 그 뒤 쓰러짐까지 다 보이고 나서 제자리로
+    // 재 흩뿌림 · 그 뒤 쓰러짐까지 다 보이고 나서 제자리로
     await Promise.all(pend);
     this.renderParty();
     await this.returnHome(moved);
@@ -1081,23 +1081,27 @@ export class BattleView {
     return moved;
   }
 
-  // 빛에 닿은 재가 팍 터짐: 둥근 빛 · 밝은 재 · 어두운 재 · 빛 부스러기, 더 들어간 피해는 '+숫자'
+  // 빛에 닿은 재가 흩뿌려짐: 맞은 쪽으로 퍼진 재가 바람에 실려 흩날리고, 그 사이로 등불 불씨 몇 점이 깜박이며 떠오름
+  //   더 들어간 피해는 숫자만 (번쩍임 · 고리 · 흔들림 없이)
   animBurst(e) {
     const st = this.g.stage, u = e.u, a = this.actorOf(u);
     if (!a) return;
     const x = this.sx(u), y = this.headY(u) + 18;
-    const k = u.big || u.huge ? 1.5 : 1;
-    a.flashT = 0.2;
-    st.ring(x, y, '#fff2c8', 26 * k, 0.32);
-    st.ring(x, y, '#d8d4e0', 14 * k, 0.22);
-    st.burst(x, y, '#f2eef6', Math.round(26 * k), 150, { up: 40, g: 110, sz: 2 });
-    st.burst(x, y, '#b8b4c0', Math.round(18 * k), 110, { up: 30, g: 120 });
-    st.burst(x, y, '#4e4a56', Math.round(16 * k), 100, { up: 20, g: 140, sz: 2 });
-    st.burst(x, y - 4, '#ffe6a0', 12, 80, { up: 50, g: -20, life: 0.9 });
+    const k = u.big || u.huge ? 1.5 : 1, d = u.side === 'e' ? 1 : -1;
+    const ang = (r) => (d > 0 ? r : Math.PI - r);
+    st.scatter(x, y, {
+      n: Math.round(52 * k), col: ['#f2eef4', '#d6d2dc', '#b4b0bc', '#8e8a96', '#6a6672'], big: 0.25,
+      ang: ang(-0.3), spread: 1.7, sp: [30, 110], w: 12 * k, h: [-12 * k, 10 * k],
+      drag: 3, g: 20, wx: 20 * d, wob: [4, 10], wf: [3, 6], life: [0.9, 1.5], fk: 1.6,
+    });
+    st.scatter(x, y, {
+      n: Math.round(14 * k), col: ['#ffe2a0', '#ffb860', '#ff8a40'],
+      ang: ang(-1.1), spread: 1.8, sp: [20, 70], w: 10 * k, h: [-10 * k, 6 * k],
+      drag: 2.2, g: -22, wob: [5, 10], wf: [4, 7], life: [0.8, 1.4], fk: 2, fl: 1,
+    });
     const txt = e.absorbed ? (e.dmg ? `${e.dmg} (막음 ${e.absorbed})` : `막음 ${e.absorbed}`) : `${e.dmg}`;
     st.floatText(x + 16, y - 8, txt, '#fff0c8', true);
     sfx('ashBurst');
-    st.shake(2, 0.16);
   }
 
   animHit(e) {

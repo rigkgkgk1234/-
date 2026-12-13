@@ -108,7 +108,7 @@ export const SKILLS = {
   ian_guard: { name: '수호', tgt: 'ally', protect: true, gain: 1, anim: 'guard', desc: '다음 차례까지 동료 하나에게 오는 공격을 대신 받으며, 자신은 방어 태세를 취한다.' },
   ian_sweep: { name: '휩쓸기', tgt: 'allEnemies', pow: 0.62, cost: 3, anim: 'sweep', desc: '창을 크게 휘둘러 모든 적을 벤다.' },
   ian_resolve: { name: '결의', tgt: 'enemy', pow: 1.6, missing: 1.2, cost: 4, anim: 'thrust', desc: '잃은 체력이 많을수록 강해지는 일격. 끝까지 놓지 않겠다는 마음이 담겼다.' },
-  mira_lamp: { name: '등불 휘두르기', tgt: 'enemy', pow: 0.8, vsShade: 2.1, gain: 1, anim: 'lamp', desc: '등불로 후려친다. 재로 된 적은 빛이 닿은 자리에서 재가 터져 훨씬 아프다.' },
+  mira_lamp: { name: '등불 휘두르기', tgt: 'enemy', pow: 0.8, vsShade: 2.1, gain: 1, anim: 'lamp', desc: '등불로 후려친다. 재로 된 적은 빛이 닿은 자리의 재가 흩뿌려져 훨씬 아프다.' },
   mira_heal: { name: '따스한 빛', tgt: 'ally', heal: 0.22, healAtk: 1.0, cleanse: 2, cost: 2, anim: 'cast', desc: '동료 하나의 상처를 감싸고 재 2를 털어낸다.' },
   mira_requiem: { name: '진혼', tgt: 'enemy', pow: 0.9, vsShade: 1.4, rest: 0.42, cost: 2, anim: 'cast', desc: '체력이 42% 이하인 재로 된 적(우두머리 말고)을 죽이지 않고 고이 잠재운다. 그 밖의 적은 빛으로 공격한다.' },
   mira_veil: { name: '빛의 장막', tgt: 'allAllies', shield: 0.16, shieldAtk: 1.2, cost: 3, anim: 'cast', desc: '모든 동료를 빛의 장막으로 감싸 피해를 막는다.' },

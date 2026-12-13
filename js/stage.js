@@ -153,6 +153,21 @@ export class Stage {
       this.parts.push({ x, y, vx: Math.cos(ang) * s, vy: Math.sin(ang) * s - (opt.up || 0), life: rand(0.3, 0.8) * (opt.life || 1), max: 1, col, sz: opt.sz || (Math.random() < 0.3 ? 2 : 1), g: opt.g ?? 60, screen: true });
     }
   }
+  // 흩뿌림: 한쪽으로 퍼졌다가 공기에 끌려 느려지고, 바람에 실려 일렁이며 떠다니다 사라짐
+  //   o: n · col(여러 색) · ang/spread(퍼지는 방향 · 폭) · sp[느림, 빠름] · w/h(나오는 자리) · drag · g · wx(바람)
+  //      wob[작게, 크게](일렁임) · wf[느리게, 빠르게] · life[짧게, 길게] · fk(사라지는 빠르기) · fl(깜박임) · big(2칸 비율)
+  scatter(x, y, o) {
+    const cols = [].concat(o.col);
+    for (let i = 0; i < o.n; i++) {
+      const ang = o.ang + rand(-o.spread / 2, o.spread / 2), s = rand(o.sp[0], o.sp[1]);
+      this.parts.push({
+        x: x + rand(-o.w / 2, o.w / 2), y: y + rand(o.h[0], o.h[1]), vx: Math.cos(ang) * s, vy: Math.sin(ang) * s,
+        life: rand(o.life[0], o.life[1]), col: cols[(Math.random() * cols.length) | 0], sz: Math.random() < (o.big || 0) ? 2 : 1,
+        g: o.g || 0, drag: o.drag, wx: o.wx || 0, wob: rand(o.wob[0], o.wob[1]), wf: rand(o.wf[0], o.wf[1]), ph: rand(6.28),
+        fk: o.fk, fl: o.fl, screen: true,
+      });
+    }
+  }
   ring(x, y, col, r = 30, dur = 0.45) {
     this.fx.push({ type: 'ring', x, y, col, r, t: 0, dur });
   }
@@ -257,10 +272,17 @@ export class Stage {
         if (p.y > H + 6 || p.y < -10) p.life = 0;
         else if (p.x < -40 || p.x > W + 40) p.x = ((((p.x + 40) % (W + 80)) + W + 80) % (W + 80)) - 40;
       } else {
+        // 흩뿌림 입자는 공기에 끌려 느려지고(drag) 바람(wx)에 실려 일렁임(wob)
+        if (p.drag) {
+          const f = Math.exp(-p.drag * dt);
+          p.vx *= f;
+          p.vy *= f;
+        }
         p.vy += (p.g || 0) * dt;
-        p.x += p.vx * dt;
+        p.vx += (p.wx || 0) * dt;
+        p.x += (p.vx + (p.wob ? Math.sin(this.t * p.wf + p.ph) * p.wob : 0)) * dt;
         p.y += p.vy * dt;
-        p.vx *= 0.98;
+        if (!p.drag) p.vx *= 0.98;
         p.life -= dt;
       }
     }
@@ -420,7 +442,9 @@ export class Stage {
     for (const o of this.overlays) o(g, this.t, camX);
     // 입자
     for (const p of this.parts) {
-      g.globalAlpha = p.weather ? p.a ?? 0.85 : clamp(p.life * 2, 0, 1);
+      let al = p.weather ? p.a ?? 0.85 : clamp(p.life * (p.fk || 2), 0, 1);
+      if (p.fl) al *= 0.55 + 0.45 * Math.sin(this.t * 32 + p.ph * 5); // 불씨는 깜박임
+      g.globalAlpha = al;
       g.fillStyle = p.col;
       g.fillRect(Math.round(p.x), Math.round(p.y), p.sz, p.sz);
     }

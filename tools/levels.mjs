@@ -49,7 +49,7 @@ function act(b, u, skill, target, light = 10) {
   return b.heroAct(u, { skill, target: target ? target.uid : null });
 }
 const dmgTo = (ev, t) => ev.filter((e) => e.t === 'hit' && (!t || e.u === t)).reduce((s, e) => s + (e.dmg || 0) + (e.absorbed || 0), 0);
-// 몇 대 쳤나 (재 터짐은 한 대가 아니라 그 한 대에 딸린 것이라 뺌)
+// 몇 대 쳤나 (재 흩뿌림은 한 대가 아니라 그 한 대에 딸린 것이라 뺌)
 const hitsTo = (ev, t) => ev.filter((e) => e.t === 'hit' && !e.burst && (!t || e.u === t)).length;
 // 같은 조건에서 특성이 있을 때 / 없을 때 피해 비율
 function cmp(party, k, fn, opt = {}) {
@@ -608,8 +608,8 @@ for (const [sk, pow, en] of [['bran_spin', 0.7, 't_dummy'], ['mira_dawn', 0.9 * 
   console.log(`  (갈래 기술 ${newSk.length}개 가운데 예전부터 있던 것: ${['ian_sweep', 'ian_hook', 'mira_veil', 'mira_purify', 'bran_wall', 'bran_judgment', 'serin_execute', 'serin_smoke', 'corwin_rally', 'corwin_bash'].filter((k) => newSk.includes(k)).length}개)`);
 }
 
-// ───── 6. 재 터짐: 빛이 재로 된 적에 닿으면 한 대 뒤 따로 더 들어감 ─────
-section('재 터짐 (등불 · 빛 기술 → 재로 된 적)');
+// ───── 6. 재 흩뿌림: 빛이 재로 된 적에 닿으면 한 대 뒤 따로 더 들어감 ─────
+section('재 흩뿌림 (등불 · 빛 기술 → 재로 된 적)');
 {
   const lampEv = (enemies, prep) => {
     const B = mk(['mira'], { enemies }), m = big(B.hero('mira'));
@@ -619,34 +619,34 @@ section('재 터짐 (등불 · 빛 기술 → 재로 된 적)');
   {
     const { B, ev } = lampEv(['t_shade']), hs = ev.filter((e) => e.t === 'hit');
     const main = expect(1000, 0.8);
-    ok(hs.length === 2 && !hs[0].burst && hs[1].burst && hs[0].dmg === main && hs[1].dmg === Math.round(main * 1.1), `등불 휘두르기 → 허수 그림자: 한 대 ${hs[0]?.dmg} (기대 ${main}) 뒤 재 터짐 +${hs[1]?.dmg} (기대 ${Math.round(main * 1.1)}) · 합 ×2.1`);
+    ok(hs.length === 2 && !hs[0].burst && hs[1].burst && hs[0].dmg === main && hs[1].dmg === Math.round(main * 1.1), `등불 휘두르기 → 허수 그림자: 한 대 ${hs[0]?.dmg} (기대 ${main}) 뒤 재 흩뿌림 +${hs[1]?.dmg} (기대 ${Math.round(main * 1.1)}) · 합 ×2.1`);
   }
   {
     const { ev } = lampEv(['t_dummy']);
-    ok(!ev.some((e) => e.burst) && dmgTo(ev) === expect(1000, 0.8), `등불 휘두르기 → 재가 아닌 적: 재 터짐 없음 (${dmgTo(ev)})`);
+    ok(!ev.some((e) => e.burst) && dmgTo(ev) === expect(1000, 0.8), `등불 휘두르기 → 재가 아닌 적: 재 흩뿌림 없음 (${dmgTo(ev)})`);
   }
   {
     const B = mk(['mira'], { enemies: ['t_shade'], picks: { mira: { 3: 'tr_mira_flame' } } }), m = big(B.hero('mira'));
     const hs = act(B, m, 'mira_lamp', B.foe()).filter((e) => e.t === 'hit');
-    ok(hs[0].dmg === expect(1000, 0.8) && hs[1].dmg === Math.round(hs[0].dmg * (2.1 * 1.2 - 1)), `타오르는 등불: 재 터짐이 커짐 (+${hs[1].dmg}, 합 ×${(2.1 * 1.2).toFixed(2)})`);
+    ok(hs[0].dmg === expect(1000, 0.8) && hs[1].dmg === Math.round(hs[0].dmg * (2.1 * 1.2 - 1)), `타오르는 등불: 재 흩뿌림이 커짐 (+${hs[1].dmg}, 합 ×${(2.1 * 1.2).toFixed(2)})`);
     const B2 = mk(['mira'], { enemies: ['t_shade'], picks: { mira: { 3: 'tr_mira_flame', 2: 'mira_ember' } } }), m2 = big(B2.hero('mira'));
     const h2 = act(B2, m2, 'mira_ember', B2.foe()).filter((e) => e.t === 'hit');
-    ok(h2.length === 2 && h2[1].burst && h2[1].dmg === Math.round(h2[0].dmg * 0.2), `타오르는 등불: 불티도 재에 닿으면 +20% 만큼 터짐 (+${h2[1]?.dmg})`);
+    ok(h2.length === 2 && h2[1].burst && h2[1].dmg === Math.round(h2[0].dmg * 0.2), `타오르는 등불: 불티도 재에 닿으면 +20% 만큼 더 들어감 (+${h2[1]?.dmg})`);
   }
   {
-    // 한 대로는 안 쓰러지고 재 터짐에 쓰러지면: 쓰러짐 · 추격(빛 +1)이 재 터짐에 붙음
+    // 한 대로는 안 쓰러지고 재 흩뿌림에 쓰러지면: 쓰러짐 · 추격(빛 +1)이 재 흩뿌림에 붙음
     const B = mk(['ian'], { enemies: ['t_shade', 't_dummy'], picks: { ian: { 5: 'tr_ian_chase', 8: 'ian_hunt' } } }), u = big(B.hero('ian'));
     const main = expect(1000, 1.3);
     B.foe().hp = main + 5;
     B.light = 9;
     const ev = act(B, u, 'ian_hunt', B.foe(), 9), hs = ev.filter((e) => e.t === 'hit');
-    ok(!hs[0].died && hs[1].burst && hs[1].died && B.foe(0).dead && B.light === 9 - 3 + 1, `재 터짐으로 쓰러뜨림: 한 대 ${hs[0].dmg} → 터짐에 쓰러짐, 추격 빛 ${B.light} (9 - 3 + 1)`);
+    ok(!hs[0].died && hs[1].burst && hs[1].died && B.foe(0).dead && B.light === 9 - 3 + 1, `재 흩뿌림으로 쓰러뜨림: 한 대 ${hs[0].dmg} → 흩뿌림에 쓰러짐, 추격 빛 ${B.light} (9 - 3 + 1)`);
   }
   {
-    // 장막(막음)이 있으면 막힌 양까지 쳐서 터짐
+    // 장막(막음)이 있으면 막힌 양까지 쳐서 더 들어감
     const { ev } = lampEv(['t_shade'], (B) => (B.foe().st.shield = 50));
     const hs = ev.filter((e) => e.t === 'hit');
-    ok(hs[1].dmg + hs[1].absorbed === Math.round((hs[0].dmg + hs[0].absorbed) * 1.1), `장막 낀 재 적: 막힌 것까지 쳐서 터짐 (${hs[0].dmg}+막음${hs[0].absorbed} → +${hs[1].dmg})`);
+    ok(hs[1].dmg + hs[1].absorbed === Math.round((hs[0].dmg + hs[0].absorbed) * 1.1), `장막 낀 재 적: 막힌 것까지 쳐서 더 들어감 (${hs[0].dmg}+막음${hs[0].absorbed} → +${hs[1].dmg})`);
   }
   // 어느 적이 '재로 된 적'인가: 등불 휘두르기를 실제 적에게 휘둘러 봄
   const ash = [], not = [];
@@ -655,11 +655,11 @@ section('재 터짐 (등불 · 빛 기술 → 재로 된 적)');
     const B = mk(['mira'], { enemies: [k] }), m = big(B.hero('mira'));
     B.foe().hp = B.foe().maxHp = 1e7;
     const burst = act(B, m, 'mira_lamp', B.foe()).some((e) => e.burst);
-    ok(burst === !!E.shade, `${E.name}: ${E.shade ? '재로 된 적 → 터짐' : '사람 · 그 밖 → 안 터짐'}`);
+    ok(burst === !!E.shade, `${E.name}: ${E.shade ? '재로 된 적 → 흩뿌림' : '사람 · 그 밖 → 없음'}`);
     (burst ? ash : not).push(E.name);
   }
-  console.log(`  · 터지는 적: ${[...new Set(ash)].join(', ')}`);
-  console.log(`  · 안 터지는 적: ${[...new Set(not)].join(', ')}`);
+  console.log(`  · 재가 흩뿌려지는 적: ${[...new Set(ash)].join(', ')}`);
+  console.log(`  · 흩뿌림 없는 적: ${[...new Set(not)].join(', ')}`);
 }
 
 console.log(`\n검사 ${checks}개 — ${fails ? `✗ ${fails}개 틀림` : '모두 맞음'}`);
