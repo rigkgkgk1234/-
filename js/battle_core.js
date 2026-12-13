@@ -209,7 +209,7 @@ export class Battle {
       if (--st.regen.t <= 0) delete st.regen;
     }
     // 재 털기: 차례마다 확률로 재 1
-    if (u.tr.shake && u.ash > 0 && this.R() < u.tr.shake && this.cleanse(u, 1)) ev.push({ t: 'cleanse', u });
+    if (u.tr.shake && u.ash > 0 && this.R() < u.tr.shake && this.cleanse(u, 1)) ev.push({ t: 'cleanse', u, n: u.ash });
     for (const k of ['poison', 'burn']) {
       if (!st[k]) continue;
       const dmg = Math.max(1, Math.round(st[k].dmg));
@@ -324,6 +324,9 @@ export class Battle {
     const e = { t: 'hit', u: tgt, src, dmg, absorbed, poison: !!opt.poison, burn: !!opt.burn, ash: !!opt.ash };
     if (tgt.hp <= 0) this.kill(tgt);
     e.died = tgt.dead;
+    // 이 한 대 뒤의 체력 · 방패 (화면은 계산이 다 끝난 뒤에 한 대씩 보여 주므로, 맞는 장면에서 이 값으로 줄임)
+    e.hp = tgt.hp;
+    e.sh = tgt.st.shield || 0;
     return e;
   }
   kill(u) {
@@ -338,7 +341,7 @@ export class Battle {
     if (u.dead || !(n > 0)) return null;
     const before = u.hp;
     u.hp = Math.min(u.maxHp, u.hp + Math.round(n));
-    return { t: 'heal', u, n: u.hp - before };
+    return { t: 'heal', u, n: u.hp - before, hp: u.hp };
   }
   addAsh(u, n, ev) {
     if (u.dead || u.side !== 'p' || n <= 0) return;
@@ -518,7 +521,7 @@ export class Battle {
         if (A.shieldAll) {
           for (const x of this.enemies()) {
             x.st.shield = (x.st.shield || 0) + Math.round(x.maxHp * A.shieldAll);
-            ev.push({ t: 'shield', u: x });
+            ev.push({ t: 'shield', u: x, sh: x.st.shield });
           }
         } else ev.push({ t: 'status', u: e, text: '방어 태세' });
         break;
@@ -579,7 +582,7 @@ export class Battle {
       const h = this.heal(t, n * (1 + (tr.healMul || 0)));
       if (h) ev.push(h);
       const c = (S.cleanse || 0) + (tr.cleansePlus || 0);
-      if (c && this.cleanse(t, c)) ev.push({ t: 'cleanse', u: t });
+      if (c && this.cleanse(t, c)) ev.push({ t: 'cleanse', u: t, n: t.ash });
     };
     // 한 대 (기술 · 특성 배율을 모두 얹음)
     const hitOnce = (t, pow, first) => {
@@ -645,7 +648,7 @@ export class Battle {
       case 'allEnemies':
         for (const t of T) strike(t, S.pow);
         if (S.cleanseAll) {
-          for (const p of this.party()) if (this.cleanse(p, 99)) ev.push({ t: 'cleanse', u: p });
+          for (const p of this.party()) if (this.cleanse(p, 99)) ev.push({ t: 'cleanse', u: p, n: p.ash });
         }
         break;
       case 'randomEnemies':
@@ -667,7 +670,7 @@ export class Battle {
           this.retarget();
         }
         if (S.heal) heal(tgt, tgt.maxHp * S.heal + u.atk * (S.healAtk || 0));
-        else if (S.cleanse && this.cleanse(tgt, S.cleanse)) ev.push({ t: 'cleanse', u: tgt });
+        else if (S.cleanse && this.cleanse(tgt, S.cleanse)) ev.push({ t: 'cleanse', u: tgt, n: tgt.ash });
         if (S.haste && tgt !== u) {
           // 축복: 바로 다음 차례
           tgt.ct = Math.min(tgt.ct, 0);
@@ -682,7 +685,7 @@ export class Battle {
           tgt.st = {};
           tgt.ct = this.period(tgt);
           ev.push({ t: 'revive', u: tgt });
-          ev.push({ t: 'heal', u: tgt, n: tgt.hp });
+          ev.push({ t: 'heal', u: tgt, n: tgt.hp, hp: tgt.hp });
           this.retarget();
         }
         break;
@@ -697,7 +700,7 @@ export class Battle {
           u.st.wall = true;
           ev.push({ t: 'status', u, text: '방패벽', all: true, party: true });
         }
-        if (S.cleanseSelf && this.cleanse(u, S.cleanseSelf)) ev.push({ t: 'cleanse', u });
+        if (S.cleanseSelf && this.cleanse(u, S.cleanseSelf)) ev.push({ t: 'cleanse', u, n: u.ash });
         if (S.haste) u.ct *= 1 - S.haste;
         if (S.protectAll) {
           const others = this.party().filter((p) => p !== u);
@@ -734,7 +737,7 @@ export class Battle {
           // 불러 준 이름들이 일행을 감싼다
           if (this.names) for (const p of this.party()) {
             p.st.shield = (p.st.shield || 0) + Math.round(p.maxHp * 0.035 * this.names);
-            ev.push({ t: 'shield', u: p });
+            ev.push({ t: 'shield', u: p, sh: p.st.shield });
           }
         }
         break;
@@ -779,7 +782,7 @@ export class Battle {
     if (k === 'herb') {
       const h = this.heal(tgt, tgt.maxHp * 0.4);
       h && ev.push(h);
-      if (this.cleanse(tgt, 1)) ev.push({ t: 'cleanse', u: tgt });
+      if (this.cleanse(tgt, 1)) ev.push({ t: 'cleanse', u: tgt, n: tgt.ash });
     } else if (k === 'tonic') {
       for (const p of this.party()) {
         const h = this.heal(p, p.maxHp * 0.25);
@@ -787,7 +790,7 @@ export class Battle {
       }
     } else if (k === 'oil') this.gainLight(3, ev);
     else if (k === 'water') {
-      if (this.cleanse(tgt, 99)) ev.push({ t: 'cleanse', u: tgt });
+      if (this.cleanse(tgt, 99)) ev.push({ t: 'cleanse', u: tgt, n: tgt.ash });
       const h = this.heal(tgt, tgt.maxHp * 0.15);
       h && ev.push(h);
     }

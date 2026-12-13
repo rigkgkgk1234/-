@@ -49,6 +49,9 @@ export class BattleView {
     this.active = false;
     this.cmd = null;
     this.icons = new Map();
+    // 화면에 보이는 체력 · 방패 · 재 · 쓰러짐 (uid → 값). 계산은 행동 하나를 통째로 먼저 끝내므로,
+    // 화면은 이 값을 맞는 장면마다 한 대씩 따라 줄이고, 행동이 다 보이면 계산과 다시 맞춤
+    this.vis = new Map();
     // 불러오기 · 타이틀로 가기로 전투를 끊으면 올라감 (예전 전투는 더 진행하지 않음)
     this.token = 0;
     $('#bauto').addEventListener('click', () => {
@@ -207,6 +210,8 @@ export class BattleView {
     $('#ui').classList.add('inbattle');
     $('#walkpad').classList.add('hidden');
     this.syncAuto();
+    this.vis = new Map();
+    this.syncVis();
     this.renderAll(null);
     playMusic(def.music || 'battle');
     await ui.fade(false, 350);
@@ -550,15 +555,15 @@ export class BattleView {
     if (!B) return;
     box.innerHTML = '';
     for (const u of B.units.filter((x) => x.side === 'p').sort((a, b) => a.row - b.row)) {
-      const r = u.hp / u.maxHp;
-      const sh = u.st.shield ? clamp(u.st.shield / u.maxHp, 0, 1) : 0;
+      const v = this.shown(u), r = v.hp / u.maxHp;
+      const sh = v.sh ? clamp(v.sh / u.maxHp, 0, 1) : 0;
       let ash = '';
-      for (let i = 0; i < u.ashMax; i++) ash += i < u.ash ? '<b class="on">●</b>' : '○';
-      const cls = 'pm' + (this.cur === u ? ' act' : '') + (u.dead ? ' dead' : '') + (this.tgtSet && this.tgtSet.has(u.uid) ? ' tgt' : '');
+      for (let i = 0; i < u.ashMax; i++) ash += i < v.ash ? '<b class="on">●</b>' : '○';
+      const cls = 'pm' + (this.cur === u ? ' act' : '') + (v.dead ? ' dead' : '') + (this.tgtSet && this.tgtSet.has(u.uid) ? ' tgt' : '');
       const el = h('div', { class: cls },
         h('span', { class: 'nm', html: esc(u.name) + (u.channel ? ' ' + iconHTML('spark', '이름을 부르는 중') : '') }),
         h('div', { class: 'hp', html: `<i class="${r < 0.3 ? 'low' : ''}" style="width:${r * 100}%"></i>${sh ? `<b style="right:auto;width:${sh * 100}%"></b>` : ''}` }),
-        h('div', { class: 'meta', html: `<span>${u.hp}/${u.maxHp}</span><span class="ash">재 ${ash}</span>${this.statusText(u) ? `<span class="st">${esc(this.statusText(u))}</span>` : ''}` })
+        h('div', { class: 'meta', html: `<span>${v.hp}/${u.maxHp}</span><span class="ash">재 ${ash}</span>${this.statusText(u) ? `<span class="st">${esc(this.statusText(u))}</span>` : ''}` })
       );
       if (this.tgtSet && this.tgtSet.has(u.uid)) onTap(el, () => this.targets && this.targets.get(u.uid)());
       box.append(el);
@@ -603,7 +608,8 @@ export class BattleView {
     g.textAlign = 'center';
     g.textBaseline = 'alphabetic';
     for (const u of B.units) {
-      if (u.dead) continue;
+      const v = this.shown(u);
+      if (v.dead) continue;
       const a = st.actors.get('b:' + u.uid);
       if (!a || a.alpha < 0.5) continue;
       const s = st.spriteFor(a);
@@ -616,11 +622,11 @@ export class BattleView {
           g.fillRect(x - w / 2 - 1, by - 1, w + 2, 4);
           g.fillStyle = '#3a1a1e';
           g.fillRect(x - w / 2, by, w, 2);
-          g.fillStyle = u.hp / u.maxHp < 0.35 ? '#e0604a' : '#c04a4a';
-          g.fillRect(x - w / 2, by, Math.round((w * u.hp) / u.maxHp), 2);
-          if (u.st.shield) {
+          g.fillStyle = v.hp / u.maxHp < 0.35 ? '#e0604a' : '#c04a4a';
+          g.fillRect(x - w / 2, by, Math.round((w * v.hp) / u.maxHp), 2);
+          if (v.sh) {
             g.fillStyle = '#a8c8ff';
-            g.fillRect(x - w / 2, by - 2, Math.min(w, Math.round((w * u.st.shield) / u.maxHp)), 1);
+            g.fillRect(x - w / 2, by - 2, Math.min(w, Math.round((w * v.sh) / u.maxHp)), 1);
           }
           // 상태 점
           let px = x - w / 2;
@@ -735,6 +741,21 @@ export class BattleView {
       this.tops.set(a.look, v);
     }
     return v;
+  }
+
+  // ───── 보이는 값 ─────
+  // 계산과 맞춤 (전투 시작 · 행동 하나가 다 보인 뒤)
+  syncVis(u) {
+    if (!this.B) return;
+    for (const x of u ? [u] : this.B.units) this.vis.set(x.uid, { hp: x.hp, sh: x.st.shield || 0, ash: x.ash, dead: x.dead });
+  }
+  shown(u) {
+    return this.vis.get(u.uid) || { hp: u.hp, sh: u.st.shield || 0, ash: u.ash, dead: u.dead };
+  }
+  setVis(u, o) {
+    this.vis.set(u.uid, { ...this.shown(u), ...o });
+    // 일행 칸은 글자로 된 표라 바로 다시 그림 (적 체력 막대는 무대가 매 장면 그림)
+    if (u.side === 'p' && this.active) this.renderParty();
   }
 
   // ───── 연출 ─────
@@ -881,6 +902,7 @@ export class BattleView {
           await sleep(200);
           break;
         case 'heal':
+          if (e.hp != null) this.setVis(e.u, { hp: e.hp });
           if (e.n > 0) {
             st.floatText(this.sx(e.u), this.headY(e.u), '+' + e.n, '#9ad07a');
             st.burst(this.sx(e.u), this.headY(e.u) + 20, '#c8f0a0', 10, 30, { up: 20, g: -10 });
@@ -890,6 +912,7 @@ export class BattleView {
           break;
         case 'ash':
           st.floatText(this.sx(e.u) + 10, this.headY(e.u) + 10, '재 ' + e.n, '#b8b4c0');
+          this.setVis(e.u, { ash: e.n });
           this.setAsh(e.u, e.n, true);
           break;
         case 'consume':
@@ -897,6 +920,7 @@ export class BattleView {
           st.burst(this.sx(e.u), this.headY(e.u) + 20, '#6a6670', 24, 50, { up: 30 });
           // 묻어 있던 재가 확 털려 나감
           if (this.actorOf(e.u)?.ash) st.burst(this.sx(e.u), this.headY(e.u) + 24, '#a4a0aa', 16, 45, { up: 20 });
+          this.setVis(e.u, { ash: 0 });
           this.setAsh(e.u, 0);
           st.flash('#2a2830', 0.5);
           st.shake(4, 0.3);
@@ -905,7 +929,8 @@ export class BattleView {
           break;
         case 'cleanse':
           st.burst(this.sx(e.u), this.headY(e.u) + 18, '#ffffff', 10, 30, { up: 25, g: -20 });
-          this.setAsh(e.u, e.u.ash);
+          this.setVis(e.u, { ash: e.n ?? e.u.ash });
+          this.setAsh(e.u, e.n ?? e.u.ash);
           break;
         case 'light':
           // 모인 빛: 새로 찬 칸이 잠깐 반짝이고 작은 소리 (많이 차면 조금 더 크게)
@@ -932,12 +957,18 @@ export class BattleView {
               const cx = Math.round((Math.min(...xs) + Math.max(...xs)) / 2);
               st.floatText(cx, Math.min(...L.map((u) => this.headY(u))) - 6, e.text, col);
               for (const u of L) st.ring(this.sx(u), this.headY(u) + 24, col, 16, 0.45);
+              // 함께 받은 방패(방패벽 등)는 이때 보이게 (뒤에 맞아서 줄어든 것은 맞는 장면에서)
+              for (const u of L) this.setVis(u, { sh: Math.max(this.shown(u).sh, u.st.shield || 0) });
             }
-          } else st.floatText(this.sx(e.u), this.headY(e.u), e.text, e.u.side === 'e' ? '#f0c060' : '#a8c8ff');
+          } else {
+            st.floatText(this.sx(e.u), this.headY(e.u), e.text, e.u.side === 'e' ? '#f0c060' : '#a8c8ff');
+            this.setVis(e.u, { sh: Math.max(this.shown(e.u).sh, e.u.st.shield || 0) });
+          }
           sfx('guard', 0.7);
           await sleep(260);
           break;
         case 'shield':
+          this.setVis(e.u, { sh: e.sh ?? (e.u.st.shield || 0) });
           st.ring(this.sx(e.u), this.headY(e.u) + 24, '#a8c8ff', 18, 0.4);
           break;
         case 'delay':
@@ -981,6 +1012,7 @@ export class BattleView {
           break;
         }
         case 'revive': {
+          this.setVis(e.u, { dead: false });
           const a = this.actorOf(e.u);
           if (a) {
             a.alpha = 1;
@@ -1004,6 +1036,8 @@ export class BattleView {
     }
     // 재 흩뿌림 · 그 뒤 쓰러짐까지 다 보이고 나서 제자리로
     await Promise.all(pend);
+    if (tok !== this.token) return;
+    this.syncVis();
     this.renderParty();
     await this.returnHome(moved);
     this.syncPoses();
@@ -1087,6 +1121,7 @@ export class BattleView {
     const st = this.g.stage, u = e.u, a = this.actorOf(u);
     if (!a) return;
     const x = this.sx(u), y = this.headY(u) + 18;
+    this.setVis(u, { hp: e.hp, sh: e.sh });
     const k = u.big || u.huge ? 1.5 : 1, d = u.side === 'e' ? 1 : -1;
     const ang = (r) => (d > 0 ? r : Math.PI - r);
     st.scatter(x, y, {
@@ -1112,6 +1147,8 @@ export class BattleView {
       st.floatText(x, y, '무효', '#a098a8');
       return;
     }
+    // 체력은 맞는 이 순간에 줄어듦 (여러 대면 한 대마다)
+    this.setVis(u, { hp: e.hp, sh: e.sh });
     a.flashT = 0.12;
     if (a.kind === 'char' && !u.dead) {
       a.pose = 'hurt';
@@ -1125,10 +1162,13 @@ export class BattleView {
     if (e.absorbed) txt = e.dmg ? `${e.dmg} (막음 ${e.absorbed})` : `막음 ${e.absorbed}`;
     st.floatText(x + (Math.random() * 8 - 4), y, txt + (e.crit ? '!' : ''), col, e.crit);
     sfx(e.crit ? 'crit' : 'hit', e.poison ? 0.5 : 1);
+    // 화면 흔들림: 치명타 · 큰 피해는 크게, 그냥 맞아도 살짝 (일행이 맞으면 조금 더). 독 · 불 · 재로 줄어드는 피해는 흔들지 않음
     if (e.crit || e.dmg > u.maxHp * 0.25) st.shake(3, 0.2);
+    else if (!e.poison && !e.burn && !e.ash && e.dmg + (e.absorbed || 0) > 0) st.shake(u.side === 'p' ? 2 : 1, u.side === 'p' ? 0.16 : 0.12);
   }
   async animDeath(u) {
     const st = this.g.stage, a = this.actorOf(u);
+    this.setVis(u, { hp: 0, sh: 0, dead: true });
     if (!a) return;
     sfx('death');
     if (u.side === 'p') {
@@ -1153,6 +1193,7 @@ export class BattleView {
   }
   async animRest(u) {
     const st = this.g.stage, a = this.actorOf(u);
+    this.setVis(u, { dead: true });
     if (!a) return;
     sfx('light');
     st.pillar(this.sx(u), '#fff6d0', 1.0);

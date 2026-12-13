@@ -140,7 +140,8 @@ export class Stage {
   // ───── 효과 ─────
   shake(mag = 3, dur = 0.3) {
     if (!this.shakeOn) return;
-    this.shakeMag = Math.max(this.shakeMag, mag);
+    // 흔들리는 중이면 더 센 쪽, 멈춰 있었으면 새로 (예전 센 흔들림이 남아 작은 흔들림까지 세지지 않게)
+    this.shakeMag = this.shakeT > 0 ? Math.max(this.shakeMag, mag) : mag;
     this.shakeT = Math.max(this.shakeT, dur);
   }
   flash(col = '#ffffff', a = 0.8) {
@@ -291,7 +292,7 @@ export class Stage {
     this.fx = this.fx.filter((f) => f.t < f.dur);
     for (const tx of this.texts) tx.t += dt;
     this.texts = this.texts.filter((tx) => tx.t < tx.dur);
-    if (this.shakeT > 0) this.shakeT -= dt;
+    if (this.shakeT > 0 && (this.shakeT -= dt) <= 0) this.shakeMag = 0;
     this.flashA = Math.max(0, this.flashA - dt * 2.5);
   }
 
