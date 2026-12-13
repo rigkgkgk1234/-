@@ -1044,9 +1044,10 @@ export class BattleView {
         sfx('move', 0.5);
         await this.tween(a, Math.max(a.x, tx), 0.2);
         a.pose = 'atk0';
+        if (e.anim === 'lamp') sfx('lampFire'); // 불 소리는 휘두르기 시작할 때 (불길이 지나간 뒤 맞게)
         await sleep(70);
         a.pose = 'atk1';
-        sfx(e.anim === 'lamp' ? 'light' : 'slash', e.anim === 'lamp' ? 0.7 : 1);
+        if (e.anim !== 'lamp') sfx('slash');
       }
     } else {
       // 적

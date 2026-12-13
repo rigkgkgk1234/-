@@ -511,6 +511,42 @@ function burst(t, o, out) {
   s.start(t, Math.random() * 1.5);
   s.stop(t + o.d + 0.05);
 }
+// 불길: 잡음 → 필터(오름) → 크기(일었다 사그라듦) → 일렁임(서로 다른 두 빠르기로 떨림)
+function flame(t, o, out) {
+  const s = ctx.createBufferSource();
+  s.buffer = noiseBuf;
+  const f = ctx.createBiquadFilter();
+  f.type = o.type || 'lowpass';
+  f.Q.value = o.q ?? 0.8;
+  const end = t + o.a + o.d;
+  f.frequency.setValueAtTime(o.f, t);
+  f.frequency.exponentialRampToValueAtTime(o.f1, end);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(o.v, t + o.a);
+  g.gain.exponentialRampToValueAtTime(0.0005, end);
+  const fl = ctx.createGain();
+  fl.gain.value = 1;
+  if (o.fl) for (const r of [o.fr, o.fr * 1.37]) {
+    const l = ctx.createOscillator(), lg = ctx.createGain();
+    l.frequency.value = r * (0.9 + Math.random() * 0.2);
+    lg.gain.value = o.fl / 2;
+    l.connect(lg).connect(fl.gain);
+    l.start(t);
+    l.stop(end + 0.05);
+  }
+  s.connect(f).connect(g).connect(fl).connect(out);
+  s.start(t, Math.random() * 1.5);
+  s.stop(end + 0.05);
+}
+// 장작 타닥: 짧은 톡(높게) + 가끔 낮은 툭
+function crackle(t, n, span, v, out) {
+  for (let i = 0; i < n; i++) {
+    const u = t + Math.random() * span, w = v * (0.4 + Math.random() * 0.6);
+    burst(u, { f: 1600 + Math.random() * 2600, q: 2.5, d: 0.003 + Math.random() * 0.006, v: w }, out);
+    if (Math.random() < 0.3) burst(u + 0.002, { type: 'lowpass', f: 500 + Math.random() * 400, d: 0.02, v: w * 0.8 }, out);
+  }
+}
 // 화면을 누를 때: 잉걸이 타닥 튀고 치익 식는 소리 (누를 때마다 조금씩 다르게). 타이틀 화면에선 예전 클릭음
 let lastTouch = -1e9;
 export function touchSound(title) {
@@ -643,14 +679,19 @@ function play1(name, p) {
       shimmer(ctx.currentTime, 0.07, 0.16);
       tone(1760, 0.1, 'sine', 0.022, 0.02);
       break;
-    case 'ashBurst': {
-      // 빛에 닿은 재가 팍 터짐: 퍽(낮게 훑어 내림) + 탁 + 타닥타닥 + 반짝
+    case 'lampFire': {
+      // 등불을 휘두름: 불길이 화르륵 일었다 사그라짐 + 타닥 (휘두르기 시작할 때, 타격 조금 전)
       const t = ctx.currentTime, o = sfxOut || sfxBus;
-      burst(t, { type: 'lowpass', f: 2400, f1: 260, a: 0.003, d: 0.18, v: 0.55 }, o);
-      burst(t, { f: 2200, q: 1.3, d: 0.04, v: 0.3 }, o);
-      tone(150, 0.13, 'sine', 0.12, 0, -70, o);
-      for (let i = 0; i < 4; i++) burst(t + 0.035 + i * 0.032 + Math.random() * 0.012, { type: 'highpass', f: 3000 + Math.random() * 1600, d: 0.007, v: 0.13 - i * 0.025 }, o);
-      shimmer(t + 0.015, 0.05, 0.28);
+      flame(t, { f: 450, f1: 1700, q: 0.7, a: 0.06, d: 0.26, v: 0.58, fl: 0.45, fr: 21 }, o);
+      flame(t + 0.01, { type: 'bandpass', f: 900, f1: 2100, q: 0.9, a: 0.05, d: 0.18, v: 0.18 }, o);
+      crackle(t + 0.04, 6, 0.3, 0.14, o);
+      break;
+    }
+    case 'ashBurst': {
+      // 빛에 닿은 재가 흩뿌려짐: 바람 같은 쉬익 (불 소리보다 작게)
+      const t = ctx.currentTime, o = sfxOut || sfxBus;
+      burst(t, { f: 3800, f1: 1400, q: 0.8, a: 0.045, d: 0.32, v: 0.088 }, o);
+      burst(t + 0.01, { type: 'highpass', f: 7200, a: 0.04, d: 0.24, v: 0.02 }, o);
       break;
     }
     case 'ash':
