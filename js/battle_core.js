@@ -739,7 +739,8 @@ export class Battle {
           if (S.buff === 'atk') p.st.atkUp = S.turns + 1 + (tr.rallyPlus || 0);
           if (S.buff === 'def') p.st.defUp = S.turns;
           if (S.ashGuard) p.st.ashGuard = S.ashGuard;
-          if (S.regen) p.st.regen = { p: S.regen, t: 2 };
+          // 이어지는 회복에도 회복량 특성이 붙는다
+          if (S.regen) p.st.regen = { p: S.regen * (1 + (tr.healMul || 0)), t: 2 };
           if (S.heal) heal(p, p.maxHp * S.heal + u.atk * (S.healAtk || 0));
         }
         ev.push({ t: 'status', u, text: S.shield ? '빛의 장막' : S.evade ? '연막' : S.buff === 'atk' ? '공격력 상승' : S.buff === 'def' ? '방어 상승' : S.name, all: true, party: true });

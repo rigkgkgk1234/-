@@ -223,11 +223,11 @@ export class UI {
     C.setProperty('--cw', cw + 'px');
     C.setProperty('--ch', ch + 'px');
   }
-  // 세로 화면 탐색: 무대 위 왼쪽 작은 지도 — 장소 이름, 보이는 칸, 출구(초록) · 사람(노랑) · 나(파랑)
+  // 탐색 중 작은 지도 (메뉴 단추 바로 왼쪽): 보이는 칸, 출구(초록) · 사람(노랑) · 나(파랑)
   drawMinimap() {
     const c = (this._mmEl ||= $('#minimap')), hud = (this._hudEl ||= $('#hud'));
     const G = this.g, st = G.stage, S = st && st.scene, E = G.explore;
-    const on = !!(this.isPortrait && S && E && E.active && !hud.classList.contains('hidden'));
+    const on = !!(S && E && E.active && !hud.classList.contains('hidden'));
     if (c.classList.contains('on') !== on) {
       c.classList.toggle('on', on);
       hud.classList.toggle('mm', on);
@@ -235,36 +235,31 @@ export class UI {
     if (!on) return (this._mmKey = '');
     const w = c.clientWidth, h = c.clientHeight, dpr = Math.min(3, window.devicePixelRatio || 1);
     if (!w || !h) return;
-    const P = st.actors.get('ian'), [v0, v1] = this.viewRange(), place = $('#place').textContent;
+    const P = st.actors.get('ian'), [v0, v1] = this.viewRange();
     const objs = E.objects().filter((o) => o.kind === 'exit' || o.kind === 'npc' || o.kind === 'ghost');
     const pts = objs.map((o) => (o.kind === 'exit' ? 'e' : 'p') + Math.round(E.ox(o)));
-    const key = [w, h, dpr, S.id, place, Math.round(st.camX + v0), Math.round(st.camX + v1), P ? Math.round(P.x) : -1, pts.join(',')].join('|');
+    const key = [w, h, dpr, S.id, Math.round(st.camX + v0), Math.round(st.camX + v1), P ? Math.round(P.x) : -1, pts.join(',')].join('|');
     if (key === this._mmKey) return;
     this._mmKey = key;
     if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
       c.width = Math.round(w * dpr);
       c.height = Math.round(h * dpr);
     }
-    const g = c.getContext('2d'), fs = parseFloat(getComputedStyle(c).fontSize) || 14;
+    const g = c.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
-    // 장소 이름 (왼쪽 위)
-    g.font = `${Math.round(fs * 0.68)}px Galmuri11, monospace`;
-    g.textBaseline = 'top';
-    g.fillStyle = '#d8b878';
-    g.fillText(place, 7, 4);
-    // 길: 장소 전체 폭을 지도 폭에 맞춤
-    const pad = 9, ty = Math.round(h - 11), L = pad, R = w - pad, sw = Math.max(1, S.width);
+    // 길: 장소 전체 폭을 지도 폭에 맞춤 (세로 가운데)
+    const pad = 7, ty = Math.round(h / 2) - 1, L = pad, R = w - pad, sw = Math.max(1, S.width);
     const mx = (x) => Math.round(L + (clamp(x, 0, sw) / sw) * (R - L));
     g.fillStyle = '#3a3448';
     g.fillRect(L, ty, R - L, 2);
     // 지금 화면에 보이는 칸
-    const a = mx(st.camX + v0), b = mx(st.camX + v1);
+    const a = mx(st.camX + v0), b = mx(st.camX + v1), bh = Math.min(18, h - 8);
     g.fillStyle = 'rgba(240, 184, 96, 0.1)';
-    g.fillRect(a, ty - 8, b - a, 18);
+    g.fillRect(a, ty + 1 - bh / 2, b - a, bh);
     g.strokeStyle = 'rgba(240, 184, 96, 0.55)';
     g.lineWidth = 1;
-    g.strokeRect(a + 0.5, ty - 7.5, b - a - 1, 17);
+    g.strokeRect(a + 0.5, ty + 1.5 - bh / 2, b - a - 1, bh - 1);
     const dot = (x, y, s, col) => {
       g.fillStyle = '#000';
       g.fillRect(x - s / 2 - 1, y - s / 2 - 1, s + 2, s + 2);

@@ -2,6 +2,7 @@
 import { HEROES, TREE, TRAITS, SKILLS, BRANCH, XP_AT, MAX_LV, statLvl } from './data/battle.js';
 import { portrait } from './art.js';
 import { h, makeCanvas } from './util.js';
+import { heroSkills } from './battle_core.js';
 import { sfx } from './audio.js';
 
 export const heroStats = (id, lv) => {
@@ -53,6 +54,7 @@ export function rewardScreen(G, o) {
     const body = h('div', { class: 'lvup' }, h('div', { class: 'lvhead' }, big, sub), bar, h('div', { class: 'xpt' }, left, right), rows, h('div', { class: 'lvbtns' }, cta));
     const M = ui.openModal(o.title, body, { noClose: true });
     M.win.classList.add('lvwin');
+    treeButton(G, M, { focus: S.pendingHeroes(party)[0] });
     // 동료 줄: 레벨이 처음 오를 때 나타남
     const rowEls = party.map((id) => {
       const up = h('div', { class: 'up' });
@@ -170,6 +172,7 @@ export function growScreen(G, lv0) {
     const body = h('div', { class: 'lvup' }, h('div', { class: 'lvhead' }, h('div', { class: 'big pop', text: `파티 레벨 ${S.lv}` }), h('div', { class: 'sm on', text: '먼 길을 오며 일행이 단단해졌다' })), rows, h('div', { class: 'lvbtns' }, cta));
     const M = ui.openModal('성장', body, { noClose: true });
     M.win.classList.add('lvwin');
+    treeButton(G, M, { focus: need[0] });
     sfx('levelUp');
     let used = false;
     cta.onclick = async () => {
@@ -209,6 +212,7 @@ export function joinScreen(G, ids) {
     body.append(h('div', { class: 'lvbtns' }, one, auto));
     const M = ui.openModal(ids.length === 1 ? `${HEROES[ids[0]].name} 합류` : '일행 합류', body, { noClose: true });
     M.win.classList.add('lvwin');
+    treeButton(G, M, { focus: ids[0] });
     sfx('page');
     let used = false;
     one.onclick = async () => {
@@ -292,6 +296,7 @@ function pickOne(G, id, [l, a, b], steps, i) {
       oa, ob, h('div', { class: 'lvbtns' }, cta, stepEls));
     const M = ui.openModal(`Lv ${l} · ${trait ? '특성' : '기술'} 고르기`, body, { noClose: true });
     M.win.classList.add('lvwin');
+    treeButton(G, M, { focus: id, now: { id, l } });
     cta.onclick = () => {
       if (!sel) return sfx('deny');
       sfx('confirm');
@@ -306,25 +311,126 @@ function pickOne(G, id, [l, a, b], steps, i) {
   });
 }
 
-// ───── 여정의 기록 > 기술 ─────
-export function treeView(G) {
+// ───── 기술 · 특성 보기 (여정의 기록 > 기술 · 레벨 창의 단추) ─────
+// o: { focus: 처음 보여 줄 동료, now: { id, l } 지금 고르는 칸 }
+export function treeView(G, o = {}) {
   const S = G.state;
-  const box = h('div', { class: 'lvup' });
   const party = S.party.filter((id) => HEROES[id] && TREE[id]);
+  const box = h('div', { class: 'lvup tv' });
   box.append(h('div', { class: 'logline', html: `파티 레벨 <b style="color:var(--amber)">${S.lv}</b>` + (S.lv < MAX_LV ? ` · 다음 레벨까지 ${XP_AT[S.lv + 1] - S.xp}` : ' · 최고 레벨') }));
-  for (const id of party) {
-    const P = S.picks[id] || {};
-    const [A, B] = BRANCH[id];
-    const st = heroStats(id, S.lv);
-    box.append(h('div', { class: 'ph' }, face(G, id), h('div', {}, h('div', { class: 't1', text: HEROES[id].name }), h('div', { class: 't2', text: `체력 ${st.hp} · 공격 ${st.atk} · 방어 ${st.def}` }))));
-    const tree = h('div', { class: 'tree' }, h('div', { class: 'hd' }, h('span'), h('span', { text: A }), h('span', { text: B })));
-    for (const [l, a, b] of TREE[id]) {
-      const lock = l > S.lv, c = P[l];
-      const cell = (k) => h('div', { class: 'o' + (c === k ? ' on' : '') + (lock || (c && c !== k) ? ' lock' : ''), text: optName(k), title: optDesc(k) });
-      tree.append(h('div', { class: 'r' }, h('div', { class: 'lv' + (isTrait(a) ? ' t' : ''), html: `Lv${l}` + (isTrait(a) ? '<br>특성' : '') }), cell(a), cell(b)));
+  if (!party.length) return box;
+  const pane = h('div');
+  const chips = [];
+  const show = (id) => {
+    for (const [cid, el] of chips) el.classList.toggle('on', cid === id);
+    pane.innerHTML = '';
+    pane.append(heroTree(G, id, o.now));
+  };
+  // 동료가 여럿이면 위에 고르는 칸 (아직 고를 것이 남은 동료엔 점)
+  if (party.length > 1) {
+    const row = h('div', { class: 'tvchips' });
+    for (const id of party) {
+      const el = h('button', { class: 'tvchip' }, face(G, id, 32), h('span', { text: HEROES[id].name }), S.pending(id).length ? h('i', { class: 'dot' }) : '');
+      el.addEventListener('click', () => {
+        if (el.classList.contains('on')) return;
+        sfx('move');
+        show(id);
+      });
+      chips.push([id, el]);
+      row.append(el);
     }
-    box.append(tree);
+    box.append(row);
   }
-  box.append(h('div', { class: 'note', text: '· 고른 갈래는 바꿀 수 없어요. 아직 고르지 않은 것은 다음 전투 전에 고릅니다.' }));
+  box.append(pane);
+  show(party.includes(o.focus) ? o.focus : party[0]);
+  box.append(h('div', { class: 'note', html: '· 칸을 누르면 설명이 나와요.<br>· 고른 갈래는 바꿀 수 없어요.' + (o.inLevel ? '' : ' 아직 고르지 않은 것은 다음 전투 전에 고릅니다.') }));
   return box;
+}
+function heroTree(G, id, now) {
+  const S = G.state, P = S.picks[id] || {};
+  const [A, B] = BRANCH[id];
+  const st = heroStats(id, S.lv);
+  const left = S.pending(id).length;
+  const wrap = h('div', { class: 'tvh' },
+    h('div', { class: 'ph' }, face(G, id), h('div', {},
+      h('div', { class: 't1', text: `${HEROES[id].name} · Lv ${S.lv}` }),
+      h('div', { class: 't2', html: `체력 ${st.hp} · 공격 ${st.atk} · 방어 ${st.def}` + (left ? `<br><span class="left">고를 갈래 ${left}개</span>` : '') }))));
+  const tree = h('div', { class: 'tree' }, h('div', { class: 'hd' }, h('span'), h('span', { text: A }), h('span', { text: B })));
+  // 칸을 누르면 그 줄 아래에 설명 (한 번에 하나)
+  let openEl = null, dsc = null;
+  const tell = (k, el, row) => {
+    const same = openEl === el;
+    if (openEl) openEl.classList.remove('sel');
+    if (dsc) dsc.remove();
+    openEl = dsc = null;
+    sfx('move');
+    if (same) return;
+    openEl = el;
+    el.classList.add('sel');
+    const c = optCost(k);
+    dsc = h('div', { class: 'dsc' }, h('b', { text: optName(k) }), c ? h('span', { class: 'c', text: c }) : '', h('div', { text: optDesc(k) }));
+    row.after(dsc);
+  };
+  const cell = (k, cls, row) => {
+    const el = h('div', { class: 'o' + cls, role: 'button', text: optName(k), title: optDesc(k) });
+    el.addEventListener('click', () => tell(k, el, row));
+    return el;
+  };
+  // Lv1: 처음부터 가진 기술 (+ 이야기 속에서 얻은 기술)
+  const base = heroSkills(id, S.chapter, (S.skills || {})[id] || []);
+  const r1 = h('div', { class: 'r base' });
+  r1.append(h('div', { class: 'lv', html: 'Lv1<br>기본' }), h('div', { class: 'bs' }, ...base.map((k) => cell(k, ' on', r1))));
+  tree.append(r1);
+  for (const [l, a, b] of TREE[id]) {
+    const lock = l > S.lv, c = P[l], open = !lock && !c;
+    const isNow = now && now.id === id && now.l === l;
+    const r = h('div', { class: 'r' + (isNow ? ' now' : open ? ' open' : '') });
+    const cls = (k) => (c === k ? ' on' : '') + (lock || (c && c !== k) ? ' lock' : '');
+    r.append(h('div', { class: 'lv' + (isTrait(a) ? ' t' : ''), html: `Lv${l}` + (isTrait(a) ? '<br>특성' : '') }), cell(a, cls(a), r), cell(b, cls(b), r));
+    tree.append(r);
+  }
+  wrap.append(tree);
+  return wrap;
+}
+
+// 레벨 창 머리의 '기술 · 특성' 단추: 같은 창 안에서 보기로 바꿨다가 돌아옴
+// o: treeView 에 넘길 것 ({ focus, now })
+export function treeButton(G, M, o = {}) {
+  const ui = G.ui;
+  const h2 = M.win.querySelector('h2'), title = h2.firstChild;
+  const main = M.body.firstChild;
+  const btn = h('button', { class: 'tvbtn', text: '기술 · 특성' });
+  h2.insertBefore(btn, title.nextSibling);
+  let view = null, keep = null, t0 = '', y0 = 0;
+  const back = () => {
+    if (!view) return;
+    sfx('cancel');
+    view.remove();
+    view = null;
+    main.classList.remove('hidden');
+    btn.classList.remove('hidden');
+    title.textContent = t0;
+    M.body.scrollTop = y0;
+    ui.modalKey = keep;
+  };
+  btn.addEventListener('click', () => {
+    if (view) return;
+    sfx('page');
+    t0 = title.textContent;
+    y0 = M.body.scrollTop;
+    keep = ui.modalKey;
+    view = treeView(G, { ...o, inLevel: true });
+    view.append(h('div', { class: 'lvbtns' }, h('button', { class: 'cta dim back', text: '← 돌아가기', onclick: back })));
+    main.classList.add('hidden');
+    btn.classList.add('hidden');
+    title.textContent = '기술 · 특성';
+    M.body.append(view);
+    M.body.scrollTop = 0;
+    // 보는 동안엔 뒤 창의 단축키가 먹지 않게
+    ui.modalKey = (e) => {
+      if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'x' || e.key === 'Enter' || e.key === ' ' || e.key === 'z') back();
+      return true;
+    };
+  });
+  return btn;
 }
