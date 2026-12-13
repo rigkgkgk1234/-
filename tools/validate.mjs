@@ -239,7 +239,8 @@ for (const [id, S] of Object.entries(SCENES)) {
 // 전투 정의
 for (const [id, E] of Object.entries(ENCOUNTERS)) {
   if (!SCENES[E.scene]) err(`battle:${id} 없는 장면 ${E.scene}`);
-  for (const k of [...E.enemies, ...Object.values(E.waves || {}).flat()]) ENEMIES[k] || err(`battle:${id} 없는 적 ${k}`);
+  for (const k of [...E.enemies, ...Object.values(E.waves || {}).flat(), ...Object.values(E.fewer || {}).flat()]) ENEMIES[k] || err(`battle:${id} 없는 적 ${k}`);
+  for (const h of E.bench || []) HEROES[h] || err(`battle:${id} 없는 동료 ${h} (bench)`);
   if (E.music && !MUSIC.has(E.music)) err(`battle:${id} 없는 음악 ${E.music}`);
   for (const ev of E.events || [])
     for (const [spk] of ev.say || []) {
@@ -289,6 +290,7 @@ class Host {
     if (!E) this.problems.push('없는 전투 ' + id);
     const party = this.S.party;
     if (!party.includes('ian')) this.problems.push(`전투 ${id}: 이안이 일행에 없음`);
+    if (E && (E.bench || []).includes('ian')) this.problems.push(`전투 ${id}: 이안이 싸우지 않음 (bench)`);
     if (E && E.protect && !party.includes(E.protect)) this.problems.push(`전투 ${id}: 지켜야 할 ${E.protect} 없음`);
     if (id === 'serin_final' && party.includes('serin')) this.problems.push('serin_final 에 세린이 아군으로 있음');
     if (id === 'bran_stairs' && party.includes('bran')) this.problems.push('bran_stairs 에 브란이 아군으로 있음');

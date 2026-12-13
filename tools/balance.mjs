@@ -77,7 +77,7 @@ for (const [id, def] of Object.entries(ENCOUNTERS)) {
       turns += r.turns;
     }
     const wr = win / N;
-    row.push(`${party.length}인 승률 ${(wr * 100).toFixed(0).padStart(3)}% 남은HP ${win ? ((hp / win) * 100).toFixed(0).padStart(3) : '  -'}% 행동 ${(turns / N).toFixed(0).padStart(3)}`);
+    row.push(`${party.filter((p) => !(def.bench || []).includes(p)).length}인 승률 ${(wr * 100).toFixed(0).padStart(3)}% 남은HP ${win ? ((hp / win) * 100).toFixed(0).padStart(3) : '  -'}% 행동 ${(turns / N).toFixed(0).padStart(3)}`);
     if (!def.losable && def.enemies[0] !== 'shade_girl' && ((diff === 'normal' && (wr < 0.55 || (party === maxP && wr < 0.8))) || (diff === 'story' && wr < 0.97))) warn++;
     if (def.party) break;
   }

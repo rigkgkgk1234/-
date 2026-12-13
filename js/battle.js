@@ -147,8 +147,9 @@ export class BattleView {
     const tok = this.token;
     const gone = () => tok !== this.token;
     // 아직 고르지 않은 갈래가 있으면 싸우기 전에 고름 (예전 저장 · 장이 바뀌며 오른 레벨)
+    const bench = (def.bench || []).filter((p) => S.party.includes(p));
     if (tries === 0) {
-      const need = S.pendingHeroes((def.party || S.party).filter((p) => S.party.includes(p)));
+      const need = S.pendingHeroes((def.party || S.party).filter((p) => S.party.includes(p) && !bench.includes(p)));
       if (need.length) {
         await pickFlow(G, need);
         if (gone()) return 'cancelled';
@@ -186,6 +187,14 @@ export class BattleView {
       u.home = this.cam + x;
       st.actor('b:' + u.uid, { look: u.look, kind: 'char', x: u.home, y: GROUND + dy, face: 1, z: 10, pose: null, alpha: 1, light: u.id === 'mira' ? undefined : false, ash: 0, ashWait: 0 });
     });
+    // 싸우지 않는 동료: 일행 맨 뒤에서 무릎을 꿇고 잠듦 (등불이 숨결에 맞춰 작아졌다 커졌다)
+    const backX = PSLOTS[Math.min(P.length, 5) - 1][0];
+    bench.forEach((id, i) => {
+      st.actor('bench:' + id, {
+        look: (S.look && S.look[id]) || id, kind: 'char', x: this.cam + backX - 34 - i * 22, y: GROUND, face: 1, z: 9, pose: 'kneel', alpha: 1,
+        light: id === 'mira' ? undefined : false, lightR: 70, sleep: 1.2 + i,
+      });
+    });
     this.slots = [];
     const foes = B.units.filter((x) => x.side === 'e');
     for (const u of foes) this.placeEnemy(u, false);
@@ -193,7 +202,7 @@ export class BattleView {
     {
       const grow = def.waves || foes.some((u) => (u.pattern || []).includes('summon'));
       const en = Math.max(1, Math.min(5, grow ? B.maxField : foes.length));
-      const x0 = PSLOTS[Math.min(P.length, 5) - 1][0] - 24;
+      const x0 = backX - (bench.length ? 34 + (bench.length - 1) * 22 + 16 : 24);
       const x1 = foes.some((u) => u.huge) ? HUGE_X + 76 : ESLOTS[en - 1][0] + 26;
       ui.setBattleView({ x0, x1, n: P.length, huge: foes.some((u) => u.huge) });
     }
@@ -820,6 +829,15 @@ export class BattleView {
         if (a.hurtT > 0) {
           a.hurtT -= dt;
           if (a.hurtT <= 0 && a.pose === 'hurt') a.pose = a.restPose || null;
+        }
+        // 잠든 동료: 등불이 숨결처럼 커졌다 작아지고, 가끔 z
+        if (a.sleep != null) {
+          a.breath = (a.breath || 0) + dt;
+          a.lightR = 70 + Math.sin(a.breath * 1.7) * 10;
+          if ((a.sleep -= dt) <= 0) {
+            a.bubble = { kind: 'z', t: 1.3 };
+            a.sleep = 3.6;
+          }
         }
       }
   }

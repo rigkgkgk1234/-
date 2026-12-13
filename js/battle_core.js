@@ -69,7 +69,8 @@ export class Battle {
     // 파티 레벨 (없으면 그 장의 최소 레벨)
     this.lv = o.lv || LV_FLOOR[ch];
     const lvl = statLvl(this.lv);
-    for (const id of o.party) this.addHero(id, lvl);
+    // bench: 이야기에는 있지만 이 싸움에는 나서지 않는 동료 (예: 4장에서 잠든 미라)
+    for (const id of o.party) if (!(def.bench || []).includes(id)) this.addHero(id, lvl);
     // 기도: 전투가 시작될 때 동료 모두 작은 장막
     const pray = Math.max(0, ...this.party().map((u) => u.tr.pray || 0));
     if (pray) for (const p of this.party()) p.st.shield = (p.st.shield || 0) + Math.round(p.maxHp * pray);
@@ -81,7 +82,8 @@ export class Battle {
     this.names = o.names || 0;
     if (def.channel) this.eAtk *= Math.max(0.55, 1 - 0.05 * this.names);
     this.maxField = def.channel ? Math.min(MAX_FIELD, this.party().length + 2) : MAX_FIELD;
-    for (const e of def.enemies) this.addEnemy(e);
+    // fewer: 싸우는 일행이 적을 때 쓰는 적 구성 ({ 일행 수: [적…] })
+    for (const e of (def.fewer && def.fewer[this.party().length]) || def.enemies) this.addEnemy(e);
     for (const u of this.units) u.ct = this.period(u) * (u.side === 'p' ? 0.3 + this.R() * 0.25 : 0.4 + this.R() * 0.4);
     // 선봉: 첫 차례가 빨리 옴
     for (const u of this.party()) if (u.tr.van) u.ct *= 0.3;

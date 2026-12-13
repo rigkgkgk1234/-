@@ -290,6 +290,10 @@ export default `
   @sfx whoosh
   @shake 2 0.4
   얼마 지나지 않아, 회색 저편에서 커다란 그림자들이 불빛을 향해 몸을 일으킨다.
+  @move ian 840 speed=110
+  @face ian 1
+  @shake 2 0.3
+  이안/분노: 미라를 지켜! 한 놈도 미라 곁에 다가가게 하지 마!
   @battle grey_rest
   @pose mira none
   미라/미소: 잘 잤다. 등불도 다시 밝아졌어. 고마워, 다들.

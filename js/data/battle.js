@@ -284,9 +284,10 @@ export const ENCOUNTERS = {
     events: [{ at: 'start', say: [['카스/냉소', '기사단의 개가 된 걸 후회하게 해 주지.']] }],
   },
   grey1: { scene: 'grey', cam: 200, enemies: ['shade2', 'shade3', 'shade2'], music: 'battle' },
+  // 미라는 잠든 채 일행 뒤에 있음 (싸우지 않음). 이안 혼자이거나 둘뿐이면 적이 줄어듦
   grey_rest: {
-    scene: 'grey', cam: 700, enemies: ['shade_big2', 'shade3', 'shade_big2'], music: 'boss',
-    events: [{ at: 'start', say: [['브란/진지', '쉬는 사이 등불이 약해지자 몰려왔군.'], ['이안/진지', '미라를 지켜! 한 놈도 다가오게 하지 마!']] }],
+    scene: 'grey', cam: 700, enemies: ['shade_big2', 'shade3', 'shade_big2'], music: 'boss', bench: ['mira'],
+    fewer: { 1: ['shade3', 'shade2'], 2: ['shade_big2', 'shade3', 'shade2'] },
   },
   colossus: {
     scene: 'grey_heart', cam: 0, enemies: ['colossus'], music: 'boss',
