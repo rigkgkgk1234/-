@@ -1,5 +1,5 @@
 // 오프라인 캐시: 한 번 접속하면 인터넷 없이도 플레이할 수 있습니다.
-const CACHE = 'ashnames-v22';
+const CACHE = 'ashnames-v23';
 const FILES = [
   './',
   './index.html',

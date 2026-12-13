@@ -240,6 +240,25 @@ class Game {
   stale(gen) {
     return gen !== this.vm.gen;
   }
+  // 빨리 넘기기(또는 Ctrl) 중인 대본: 움직이는 장면 · 기다리기도 이만큼 빨리
+  fastRate() {
+    return this.scriptRunning && (this.ui.skip || this.input.ctrl) ? 4 : 1;
+  }
+  // 기다리기: 빨리 넘기는 동안에는 시간이 빨리 흐름 (도중에 켜고 꺼도 맞게)
+  async skipSleep(ms) {
+    let left = ms;
+    while (left > 0) {
+      const r = this.fastRate(), step = Math.min(50, left / r);
+      await sleep(step);
+      left -= step * r;
+    }
+  }
+  // 새 장면 · 전투 · 장으로 넘어가면 빨리 넘기기를 멈춤
+  stopSkip() {
+    if (!this.ui.skip) return;
+    this.ui.skip = false;
+    this.ui.syncCtl();
+  }
   async ensureVisible() {
     if (this.black) {
       this.black = false;
@@ -302,6 +321,7 @@ class Game {
     const gen = this.vm.gen;
     await this.ensureVisible();
     if (this.stale(gen)) return 'cancelled';
+    this.stopSkip();
     this.ui.hideDialog();
     // 전투 중에 저장하면 전투가 시작되기 직전으로
     if (info && info.pos) {
@@ -327,6 +347,7 @@ class Game {
     this.base = this.resume = { kind: 'cp', state: this.state.snapshot(), pos, label: this.labelOf(pos), place: '' };
     this.meta.chapters[n] = { state: this.resume.state, pos, label: this.resume.label };
     this.meta.save();
+    this.stopSkip();
     // 장이 넘어가는 동안에는 자동 저장 알림을 띄우지 않고, 장 제목이 지나간 뒤에 띄움
     this.ui.clearSavedToast();
     this.holdSaved = true;
@@ -661,6 +682,7 @@ class Game {
       case 'scene': {
         // 장면 전환: 화면을 가리고 새 장면을 깔아 둔다. 다음 대사나 'show'에서 밝아진다.
         const S2 = this.sceneDef(a[0]);
+        this.stopSkip();
         this.explore.active = false;
         ui.hud(false);
         $('#walkpad').classList.add('hidden');
@@ -770,7 +792,7 @@ class Game {
         if (o.fade === 'no' || !A.alpha) st.removeActor(id);
         else {
           A.fade = -1.5;
-          await sleep(o.wait === 'no' ? 0 : 650);
+          await this.skipSleep(o.wait === 'no' ? 0 : 650);
           if (o.wait !== 'no' && !stale() && st.actors.get(id) === A) st.removeActor(id);
         }
         break;
@@ -808,11 +830,11 @@ class Game {
       case 'fade':
         ui.hideDialog();
         if (a[0] === 'out') {
-          await ui.fade(true, this.num(a[1], 700));
+          await ui.fade(true, this.num(a[1], 700) / this.fastRate());
           if (!stale()) this.black = true;
         } else {
           this.black = false;
-          await ui.fade(false, this.num(a[1], 700));
+          await ui.fade(false, this.num(a[1], 700) / this.fastRate());
         }
         break;
       case 'flash':
@@ -825,7 +847,7 @@ class Game {
         await this.ensureVisible();
         if (stale()) break;
         ui.hideDialog();
-        await sleep(this.num(a[0], 1) * 1000);
+        await this.skipSleep(this.num(a[0], 1) * 1000);
         break;
       case 'title': {
         ui.hideDialog();
@@ -1066,6 +1088,7 @@ class Game {
     const loop = (now) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
+      this.stage.fast = this.fastRate();
       this.stage.update(dt);
       this.battleView.update(dt);
       this.ui.update(dt);

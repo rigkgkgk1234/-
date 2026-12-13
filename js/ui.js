@@ -72,6 +72,9 @@ export function dialogHTML(text, n = Infinity) {
 // 목소리가 나지 않는 글자 (문장 부호 · 빈칸)
 const MUTE = '.,!?…~-—()\'"‘’“”「」『』';
 
+// 빨리 넘기기에서 한 대사가 머무는 시간 (초)
+const SKIP_HOLD = 0.15;
+
 export class UI {
   constructor(game) {
     this.g = game;
@@ -572,7 +575,8 @@ export class UI {
       }
     } else if (this.wait && !paused) {
       this.wait.t += dt;
-      if (skipping && this.wait.t > 0.04) this.advance();
+      // 빨리 넘기기: 대사마다 잠깐은 보이게 (너무 빨라 읽을 수 없지 않게)
+      if (skipping && this.wait.t > SKIP_HOLD) this.advance();
       else if (this.auto && this.wait.t > S.autoDelay + (this.backlog.at(-1)?.text.length || 0) * 0.035) this.advance();
       else if (this.g.input.ctrl && this.wait.t > 0.05) this.advance();
     }

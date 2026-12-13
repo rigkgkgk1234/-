@@ -1162,9 +1162,9 @@ export class BattleView {
     if (e.absorbed) txt = e.dmg ? `${e.dmg} (막음 ${e.absorbed})` : `막음 ${e.absorbed}`;
     st.floatText(x + (Math.random() * 8 - 4), y, txt + (e.crit ? '!' : ''), col, e.crit);
     sfx(e.crit ? 'crit' : 'hit', e.poison ? 0.5 : 1);
-    // 화면 흔들림: 치명타 · 큰 피해는 크게, 그냥 맞아도 살짝 (일행이 맞으면 조금 더). 독 · 불 · 재로 줄어드는 피해는 흔들지 않음
-    if (e.crit || e.dmg > u.maxHp * 0.25) st.shake(3, 0.2);
-    else if (!e.poison && !e.burn && !e.ash && e.dmg + (e.absorbed || 0) > 0) st.shake(u.side === 'p' ? 2 : 1, u.side === 'p' ? 0.16 : 0.12);
+    // 화면 흔들림: 치명타 · 큰 피해는 크게, 그냥 맞아도 (적을 때려도 일행이 맞아도) 늘 보이게. 독 · 불 · 재로 줄어드는 피해는 흔들지 않음
+    if (e.crit || e.dmg > u.maxHp * 0.25) st.shake(3, 0.22);
+    else if (!e.poison && !e.burn && !e.ash && e.dmg + (e.absorbed || 0) > 0) st.shake(2, u.side === 'p' ? 0.18 : 0.15);
   }
   async animDeath(u) {
     const st = this.g.stage, a = this.actorOf(u);

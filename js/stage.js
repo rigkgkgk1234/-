@@ -143,6 +143,7 @@ export class Stage {
     // 흔들리는 중이면 더 센 쪽, 멈춰 있었으면 새로 (예전 센 흔들림이 남아 작은 흔들림까지 세지지 않게)
     this.shakeMag = this.shakeT > 0 ? Math.max(this.shakeMag, mag) : mag;
     this.shakeT = Math.max(this.shakeT, dur);
+    this.shakeDur = Math.max(this.shakeT, 0.01);
   }
   flash(col = '#ffffff', a = 0.8) {
     this.flashCol = col;
@@ -199,12 +200,14 @@ export class Stage {
   update(dt) {
     this.t += dt;
     const S = this.scene;
+    // 빨리 넘기는 동안에는 걷기 · 카메라 · 말풍선 · 나타나고 사라지기가 빨라짐 (입자 · 날씨는 그대로)
+    const fdt = dt * (this.fast || 1);
     // 인물 이동
     for (const a of this.actors.values()) {
       if (a.walking && a.target != null) {
         const d = a.target - a.x;
         a.face = d >= 0 ? 1 : -1;
-        const step = a.speed * dt;
+        const step = a.speed * fdt;
         let done = Math.abs(d) <= step;
         if (!done) {
           a.x += Math.sign(d) * step;
@@ -225,11 +228,11 @@ export class Stage {
         }
       }
       if (a.bubble) {
-        a.bubble.t -= dt;
+        a.bubble.t -= fdt;
         if (a.bubble.t <= 0) a.bubble = null;
       }
       if (a.fade) {
-        a.alpha = clamp(a.alpha + a.fade * dt, 0, 1);
+        a.alpha = clamp(a.alpha + a.fade * fdt, 0, 1);
         if (a.alpha === 0 || a.alpha === 1) a.fade = 0;
       }
     }
@@ -239,7 +242,7 @@ export class Stage {
       const prev = this.camX;
       if (this.camTween) {
         const c = this.camTween;
-        c.t += dt;
+        c.t += fdt;
         const k = clamp(c.t / c.dur, 0, 1);
         const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
         this.camX = lerp(c.from, c.to, e);
@@ -251,7 +254,7 @@ export class Stage {
         const a = this.actors.get(this.camFollow);
         if (a) {
           const target = clamp(a.x - W / 2 + a.face * 30, 0, maxX);
-          this.camX += (target - this.camX) * Math.min(1, dt * 3);
+          this.camX += (target - this.camX) * Math.min(1, fdt * 3);
         }
       }
       this.camX = clamp(this.camX, 0, maxX);
@@ -425,8 +428,12 @@ export class Stage {
     if (!S) return;
     let sx = 0, sy = 0;
     if (this.shakeT > 0) {
-      sx = Math.round(rand(-1, 1) * this.shakeMag);
-      sy = Math.round(rand(-1, 1) * this.shakeMag);
+      // 그릴 때마다 좌우를 번갈아 (작은 흔들림도 0으로 반올림돼 사라지지 않게), 끝으로 갈수록 약하게
+      this.shakeFlip = -(this.shakeFlip || 1);
+      const k = 0.5 + 0.5 * clamp(this.shakeT / (this.shakeDur || 0.3), 0, 1);
+      const m = Math.max(1, Math.round(this.shakeMag * k));
+      sx = this.shakeFlip * m;
+      sy = Math.round(rand(-0.6, 0.6) * m);
     }
     g.setTransform(1, 0, 0, 1, sx, sy);
     if (hg) hg.setTransform(this.hk, 0, 0, this.hk, sx * this.hk, sy * this.hk);
